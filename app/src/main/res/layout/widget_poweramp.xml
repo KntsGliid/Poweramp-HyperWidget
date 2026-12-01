@@ -1,12 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- HyperOS 4 规范要求根布局使用 @android:id/background 且不能为全透明 (#00000000) -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#01000000">
 
-    <!-- 可自定义圆角、颜色与透明度的背景图层（通过 Bitmap 精确绘制） -->
+    <!-- 背景与专辑封面铺底图层 -->
     <ImageView
         android:id="@+id/widget_bg_image"
         android:layout_width="match_parent"
@@ -14,7 +13,7 @@
         android:contentDescription="@null"
         android:scaleType="fitXY" />
 
-    <!-- 主内容渲染图层：支持自定义字体(.ttf/.otf)、字号、位置偏移、对齐方式、封面大小与圆角 -->
+    <!-- 主内容渲染图层（封面/歌名/音轨号/歌手/专辑） -->
     <FrameLayout
         android:id="@+id/widget_content_container"
         android:layout_width="match_parent"
@@ -27,5 +26,81 @@
             android:contentDescription="@string/app_name"
             android:scaleType="fitXY" />
     </FrameLayout>
+
+    <!-- 播放控制按钮栏（支持上一曲 / 播放暂停 / 下一曲与按下缩放反馈） -->
+    <LinearLayout
+        android:id="@+id/widget_controls_container"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="12dp">
+
+        <FrameLayout
+            android:id="@+id/btn_prev_wrap"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginEnd="8dp">
+            <ImageView
+                android:id="@+id/btn_prev_bg"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="fitXY" />
+            <ImageButton
+                android:id="@+id/btn_prev"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/widget_btn_press_subtle"
+                android:contentDescription="@string/cd_prev"
+                android:padding="8dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_geom_prev" />
+        </FrameLayout>
+
+        <FrameLayout
+            android:id="@+id/btn_play_wrap"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginEnd="8dp">
+            <ImageView
+                android:id="@+id/btn_play_bg"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="fitXY" />
+            <ImageButton
+                android:id="@+id/btn_play_pause"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/widget_btn_press_subtle"
+                android:contentDescription="@string/cd_play_pause"
+                android:padding="8dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_geom_play" />
+        </FrameLayout>
+
+        <FrameLayout
+            android:id="@+id/btn_next_wrap"
+            android:layout_width="36dp"
+            android:layout_height="36dp">
+            <ImageView
+                android:id="@+id/btn_next_bg"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="fitXY" />
+            <ImageButton
+                android:id="@+id/btn_next"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/widget_btn_press_subtle"
+                android:contentDescription="@string/cd_next"
+                android:padding="8dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_geom_next" />
+        </FrameLayout>
+    </LinearLayout>
 
 </FrameLayout>

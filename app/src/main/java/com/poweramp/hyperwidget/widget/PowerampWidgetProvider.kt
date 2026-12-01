@@ -6,30 +6,22 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
+import android.view.Gravity
+import android.view.View
 import android.widget.RemoteViews
 import com.poweramp.hyperwidget.R
 import com.poweramp.hyperwidget.data.WidgetPreferences
-import com.poweramp.hyperwidget.poweramp.PowerampConstants
+import com.poweramp.hyperwidget.model.ButtonPosition
+import com.poweramp.hyperwidget.model.PressAnimStrength
+import com.poweramp.hyperwidget.poweramp.PowerampControlReceiver
 import com.poweramp.hyperwidget.ui.LaunchPowerampActivity
 
 open class BasePowerampWidgetProvider(
     private val defaultWidthDp: Int,
     private val defaultHeightDp: Int
 ) : AppWidgetProvider() {
-
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == PowerampConstants.ACTION_MIUI_APPWIDGET_UPDATE) {
-            val appWidgetIds = intent.getIntArrayExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS)
-            if (appWidgetIds != null && appWidgetIds.isNotEmpty()) {
-                onUpdate(context, AppWidgetManager.getInstance(context), appWidgetIds)
-            } else {
-                WidgetUpdater.updateAllWidgets(context)
-            }
-            return
-        }
-        super.onReceive(context, intent)
-    }
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         for (appWidgetId in appWidgetIds) {
@@ -44,22 +36,6 @@ open class BasePowerampWidgetProvider(
         newOptions: Bundle
     ) {
         super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
-        // HyperOS / MIUI 云恢复小组件 ID 迁移
-        if (newOptions.getBoolean(PowerampConstants.MIUI_ID_CHANGED, false) &&
-            !newOptions.getBoolean(PowerampConstants.MIUI_ID_CHANGED_COMPLETE, false)
-        ) {
-            val oldIds = newOptions.getIntArray(PowerampConstants.MIUI_OLD_IDS)
-            val newIds = newOptions.getIntArray(PowerampConstants.MIUI_NEW_IDS)
-            if (oldIds != null && newIds != null) {
-                for (i in oldIds.indices) {
-                    if (i < newIds.size) {
-                        WidgetPreferences.copyConfig(context, oldIds[i], newIds[i])
-                    }
-                }
-            }
-            newOptions.putBoolean(PowerampConstants.MIUI_ID_CHANGED_COMPLETE, true)
-            appWidgetManager.updateAppWidgetOptions(appWidgetId, newOptions)
-        }
         WidgetUpdater.updateWidget(context, appWidgetManager, appWidgetId, defaultWidthDp, defaultHeightDp)
     }
 
@@ -80,6 +56,7 @@ open class BasePowerampWidgetProvider(
     }
 }
 
+class PowerampWidgetProvider4x4 : BasePowerampWidgetProvider(defaultWidthDp = 310, defaultHeightDp = 260)
 class PowerampWidgetProvider4x2 : BasePowerampWidgetProvider(defaultWidthDp = 310, defaultHeightDp = 135)
 class PowerampWidgetProvider2x2 : BasePowerampWidgetProvider(defaultWidthDp = 150, defaultHeightDp = 150)
 
@@ -87,11 +64,12 @@ object WidgetUpdater {
 
     fun updateAllWidgets(context: Context) {
         val manager = AppWidgetManager.getInstance(context)
-        val ids4x2 = manager.getAppWidgetIds(ComponentName(context, PowerampWidgetProvider4x2::class.java))
-        ids4x2.forEach { updateWidget(context, manager, it, 310, 135) }
-
-        val ids2x2 = manager.getAppWidgetIds(ComponentName(context, PowerampWidgetProvider2x2::class.java))
-        ids2x2.forEach { updateWidget(context, manager, it, 150, 150) }
+        manager.getAppWidgetIds(ComponentName(context, PowerampWidgetProvider4x4::class.java))
+            .forEach { updateWidget(context, manager, it, 310, 260) }
+        manager.getAppWidgetIds(ComponentName(context, PowerampWidgetProvider4x2::class.java))
+            .forEach { updateWidget(context, manager, it, 310, 135) }
+        manager.getAppWidgetIds(ComponentName(context, PowerampWidgetProvider2x2::class.java))
+            .forEach { updateWidget(context, manager, it, 150, 150) }
     }
 
     fun updateWidget(
@@ -101,18 +79,11 @@ object WidgetUpdater {
         defaultWidthDp: Int = 310,
         defaultHeightDp: Int = 135
     ) {
-        val options = appWidgetManager.getAppWidgetOptions(appWidgetId) ?: Bundle()
+        val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
         val widthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, defaultWidthDp)
             .takeIf { it > 0 } ?: defaultWidthDp
         val heightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, defaultHeightDp)
             .takeIf { it > 0 } ?: defaultHeightDp
-
-        // 注册 HyperOS 长按编辑入口 (miuiEditUri)
-        val editUri = "hyperwidget://com.poweramp.hyperwidget/widget/edit?appWidgetId=$appWidgetId"
-        if (options.getString(PowerampConstants.MIUI_EDIT_URI) != editUri) {
-            options.putString(PowerampConstants.MIUI_EDIT_URI, editUri)
-            appWidgetManager.updateAppWidgetOptions(appWidgetId, options)
-        }
 
         val track = WidgetPreferences.loadTrack(context)
         val albumArt = WidgetPreferences.loadAlbumArt(context)
@@ -123,19 +94,95 @@ object WidgetUpdater {
             setImageViewBitmap(R.id.widget_bg_image, bitmaps.backgroundBitmap)
             setImageViewBitmap(R.id.widget_content_image, bitmaps.contentBitmap)
 
-            // HyperOS 规范推荐：点击小组件直接通过 PendingIntent.getActivity 跳转
+            // 点击卡片主体直达 Poweramp 正在播放界面
             val launchIntent = Intent(context, LaunchPowerampActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
-            val pendingIntent = PendingIntent.getActivity(
+            val launchPi = PendingIntent.getActivity(
                 context,
                 appWidgetId,
                 launchIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            setOnClickPendingIntent(R.id.widget_content_container, pendingIntent)
+            setOnClickPendingIntent(R.id.widget_content_container, launchPi)
+
+            // 播放控制栏配置（纯几何矢量图标 + 可自定义底色/颜色/位置/按下缩放）
+            setViewVisibility(
+                R.id.widget_controls_container,
+                if (config.showControls) View.VISIBLE else View.GONE
+            )
+
+            if (config.showControls) {
+                val showPrevNext = config.showPrevNext && widthDp >= 180
+                setViewVisibility(R.id.btn_prev_wrap, if (showPrevNext) View.VISIBLE else View.GONE)
+                setViewVisibility(R.id.btn_next_wrap, if (showPrevNext) View.VISIBLE else View.GONE)
+
+                setImageViewBitmap(R.id.btn_prev_bg, bitmaps.buttonBgBitmap)
+                setImageViewBitmap(R.id.btn_play_bg, bitmaps.buttonBgBitmap)
+                setImageViewBitmap(R.id.btn_next_bg, bitmaps.buttonBgBitmap)
+
+                val iconColor = Color.rgb(
+                    Color.red(config.iconsColorHex),
+                    Color.green(config.iconsColorHex),
+                    Color.blue(config.iconsColorHex)
+                )
+                setInt(R.id.btn_prev, "setColorFilter", iconColor)
+                setInt(R.id.btn_play_pause, "setColorFilter", iconColor)
+                setInt(R.id.btn_next, "setColorFilter", iconColor)
+
+                setImageViewResource(
+                    R.id.btn_play_pause,
+                    if (track.isPlaying) R.drawable.ic_geom_pause else R.drawable.ic_geom_play
+                )
+
+                val pressBgRes = when (config.pressAnimStrength) {
+                    PressAnimStrength.NONE -> android.R.color.transparent
+                    PressAnimStrength.SUBTLE -> R.drawable.widget_btn_press_subtle
+                    PressAnimStrength.SNAPPY -> R.drawable.widget_btn_press_snappy
+                }
+                setInt(R.id.btn_prev, "setBackgroundResource", pressBgRes)
+                setInt(R.id.btn_play_pause, "setBackgroundResource", pressBgRes)
+                setInt(R.id.btn_next, "setBackgroundResource", pressBgRes)
+
+                val density = context.resources.displayMetrics.density
+                val padPx = (config.paddingDp * density).toInt().coerceIn(8, 72)
+                val padBottomPx = (config.paddingBottomDp * density).toInt().coerceIn(8, 72)
+                val gravity = when (config.buttonPosition) {
+                    ButtonPosition.BOTTOM_START -> Gravity.BOTTOM or Gravity.START
+                    ButtonPosition.BOTTOM_CENTER -> Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                    ButtonPosition.BOTTOM_END -> Gravity.BOTTOM or Gravity.END
+                }
+                setInt(R.id.widget_controls_container, "setGravity", Gravity.CENTER_VERTICAL)
+                setViewPadding(R.id.widget_controls_container, padPx, 0, padPx, padBottomPx)
+                // RemoteViews 不支持直接 setLayoutGravity，保留 FrameLayout bottom|end 并通过 padding/align 控制
+
+                setOnClickPendingIntent(
+                    R.id.btn_prev,
+                    controlPendingIntent(context, PowerampControlReceiver.ACTION_PREV, 101)
+                )
+                setOnClickPendingIntent(
+                    R.id.btn_play_pause,
+                    controlPendingIntent(context, PowerampControlReceiver.ACTION_PLAY_PAUSE, 102)
+                )
+                setOnClickPendingIntent(
+                    R.id.btn_next,
+                    controlPendingIntent(context, PowerampControlReceiver.ACTION_NEXT, 103)
+                )
+            }
         }
 
         appWidgetManager.updateAppWidget(appWidgetId, views)
+    }
+
+    private fun controlPendingIntent(context: Context, action: String, reqCode: Int): PendingIntent {
+        val intent = Intent(context, PowerampControlReceiver::class.java).apply {
+            this.action = action
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            reqCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
     }
 }

@@ -35,6 +35,7 @@ import com.poweramp.hyperwidget.data.WidgetPreferences
 import com.poweramp.hyperwidget.poweramp.PowerampNotificationListener
 import com.poweramp.hyperwidget.widget.PowerampWidgetProvider2x2
 import com.poweramp.hyperwidget.widget.PowerampWidgetProvider4x2
+import com.poweramp.hyperwidget.widget.PowerampWidgetProvider4x4
 
 class MainActivity : ComponentActivity() {
 
@@ -83,7 +84,6 @@ fun MainScreen() {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // 当前正在播放卡片
             Card(shape = RoundedCornerShape(20.dp)) {
                 Row(
                     modifier = Modifier
@@ -136,7 +136,6 @@ fun MainScreen() {
                 }
             }
 
-            // 通知使用权（MediaSession 实时同步）
             Card(
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(
@@ -156,7 +155,7 @@ fun MainScreen() {
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "除了 Poweramp 广播 API 外，开启通知使用权后可直接读取系统 MediaSession，确保澎湃OS 4 后台切换歌曲时封面、音轨号毫秒级同步。",
+                        text = "开启通知使用权后可直接读取系统 MediaSession，确保澎湃OS 4 后台切换歌曲时封面、音轨号毫秒级同步。",
                         style = MaterialTheme.typography.bodySmall
                     )
                     if (!listenerEnabled) {
@@ -170,29 +169,34 @@ fun MainScreen() {
                 }
             }
 
-            // 一键添加到澎湃OS 4 桌面
             Card(shape = RoundedCornerShape(20.dp)) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text("添加到澎湃OS 4 桌面", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = { requestPinWidget(context, PowerampWidgetProvider4x4::class.java) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.AddToHomeScreen, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("4×4")
+                        }
                         Button(
                             onClick = { requestPinWidget(context, PowerampWidgetProvider4x2::class.java) },
                             modifier = Modifier.weight(1f)
                         ) {
-                            Icon(Icons.Default.AddToHomeScreen, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("添加 4×2")
+                            Icon(Icons.Default.AddToHomeScreen, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("4×2")
                         }
                         OutlinedButton(
                             onClick = { requestPinWidget(context, PowerampWidgetProvider2x2::class.java) },
                             modifier = Modifier.weight(1f)
                         ) {
-                            Icon(Icons.Default.AddToHomeScreen, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("添加 2×2")
+                            Text("2×2")
                         }
                     }
                     OutlinedButton(
@@ -203,18 +207,17 @@ fun MainScreen() {
                     ) {
                         Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("自定义默认样式（位置 / 字体 / 大小 / 透明度）")
+                        Text("样式配置 / 剪贴板导入 Poweramp JSON")
                     }
                 }
             }
 
-            // 澎湃OS 4 适配说明
             Card(shape = RoundedCornerShape(20.dp)) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("澎湃OS 4 使用提示", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Text("1. 长按桌面小组件点击「编辑」即可随时调整当前卡片的位置、字体、字号与透明度。", style = MaterialTheme.typography.bodySmall)
-                    Text("2. 建议在系统设置 → 应用管理中为本应用开启「自启动」并将省电策略设为「无限制」，避免切歌时被后台回收。", style = MaterialTheme.typography.bodySmall)
-                    Text("3. 轻触小组件任意位置即可直接跳转到 Poweramp 当前正在播放的音乐界面。", style = MaterialTheme.typography.bodySmall)
+                    Text("澎湃OS 4 添加与使用提示", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text("1. 若点击上方按钮无弹窗，请在「应用管理 → 权限管理」中开启「桌面快捷方式」，或在桌面双指捏合 → 添加小部件 → 搜索「安卓小部件」找到本应用。", style = MaterialTheme.typography.bodySmall)
+                    Text("2. 建议开启「自启动」并将省电策略设为「无限制」，避免切歌时被系统回收。", style = MaterialTheme.typography.bodySmall)
+                    Text("3. 点击播放/上下曲几何按钮可控制 Poweramp，点击卡片其他区域直接跳转 Poweramp 正在播放界面。", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -227,6 +230,6 @@ private fun requestPinWidget(context: android.content.Context, providerClass: Cl
     if (manager.isRequestPinAppWidgetSupported) {
         manager.requestPinAppWidget(provider, null, null)
     } else {
-        Toast.makeText(context, "请在桌面双指捏合 → 添加小部件中手动添加", Toast.LENGTH_LONG).show()
+        Toast.makeText(context, "请在桌面双指捏合 → 添加小部件 → 安卓小部件中手动添加", Toast.LENGTH_LONG).show()
     }
 }

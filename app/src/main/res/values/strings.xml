@@ -1,10 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Poweramp 灵动小组件</string>
+    <string name="widget_name_4x4">Poweramp 专辑大图 (4×4)</string>
     <string name="widget_name_4x2">Poweramp 音乐卡片 (4×2)</string>
     <string name="widget_name_2x2">Poweramp 迷你卡片 (2×2)</string>
-    <string name="widget_description">读取 Poweramp 正在播放的音乐元数据（封面、歌名、音轨号等），支持澎湃OS 4 圆角与位置/字体/大小/透明度自定义，点击直达正在播放。</string>
+    <string name="widget_description">仿 Poweramp 风格桌面小组件，支持专辑封面铺底、剪贴板配置导入导出、几何播放控制键及位置/字体/大小/透明度自定义。</string>
     <string name="notification_listener_label">Poweramp 媒体元数据同步服务</string>
     <string name="default_song_title">等待 Poweramp 播放</string>
     <string name="default_artist_album">点击卡片打开 Poweramp</string>
+    <string name="cd_prev">上一曲</string>
+    <string name="cd_play_pause">播放或暂停</string>
+    <string name="cd_next">下一曲</string>
 </resources>

@@ -1,8 +1,10 @@
 package com.poweramp.hyperwidget.ui
 
 import android.appwidget.AppWidgetManager
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
@@ -11,11 +13,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -23,19 +29,26 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.FontDownload
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.poweramp.hyperwidget.R
+import com.poweramp.hyperwidget.data.PowerampJsonConfig
 import com.poweramp.hyperwidget.data.WidgetPreferences
 import com.poweramp.hyperwidget.model.*
 import com.poweramp.hyperwidget.widget.WidgetRenderer
@@ -56,12 +69,6 @@ class WidgetConfigActivity : ComponentActivity() {
             AppWidgetManager.EXTRA_APPWIDGET_ID,
             AppWidgetManager.INVALID_APPWIDGET_ID
         ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
-
-        // 兼容 HyperOS miuiEditUri 参数 (?appWidgetId=...)
-        if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
-            appWidgetId = intent?.data?.getQueryParameter("appWidgetId")?.toIntOrNull()
-                ?: AppWidgetManager.INVALID_APPWIDGET_ID
-        }
 
         val initialConfig = WidgetPreferences.loadConfig(this, appWidgetId)
 
@@ -98,7 +105,7 @@ fun WidgetConfigScreen(
     val context = LocalContext.current
     var config by remember { mutableStateOf(initialConfig) }
     var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("位置与布局", "字体与大小", "透明与配色", "元数据")
+    val tabs = listOf("模板/导入", "位置布局", "字体大小", "透明配色", "按钮动画", "元数据")
 
     val sampleTrack = remember {
         val loaded = WidgetPreferences.loadTrack(context)
@@ -113,8 +120,9 @@ fun WidgetConfigScreen(
     }
     val albumArt = remember { WidgetPreferences.loadAlbumArt(context) }
 
-    val renderedPreview = remember(config, sampleTrack, albumArt) {
-        WidgetRenderer.render(context, sampleTrack, albumArt, config, 310, 135)
+    val previewHeightDp = if (config.layoutMode == WidgetLayoutMode.BACKDROP) 172 else 135
+    val renderedPreview = remember(config, sampleTrack, albumArt, previewHeightDp) {
+        WidgetRenderer.render(context, sampleTrack, albumArt, config, 310, previewHeightDp)
     }
 
     val fontPicker = rememberLauncherForActivityResult(
@@ -140,7 +148,7 @@ fun WidgetConfigScreen(
             TopAppBar(
                 title = {
                     Text(
-                        if (appWidgetId > 0) "自定义小组件 #$appWidgetId" else "自定义默认小组件样式",
+                        if (appWidgetId > 0) "自定义小组件 #$appWidgetId" else "自定义小组件样式",
                         fontWeight = FontWeight.SemiBold
                     )
                 },
@@ -162,16 +170,16 @@ fun WidgetConfigScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            // 实时预览区（模拟澎湃OS 4 桌面壁纸背景）
+            // 实时预览区（支持直接点击预览控制按钮测试缩放动画）
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(176.dp)
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .height((previewHeightDp + 32).dp)
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
                     .clip(RoundedCornerShape(22.dp))
                     .background(
                         Brush.linearGradient(
-                            colors = listOf(Color(0xFF2B3553), Color(0xFF50385E), Color(0xFF1F273B))
+                            colors = listOf(Color(0xFF283452), Color(0xFF4F385C), Color(0xFF1D2538))
                         )
                     ),
                 contentAlignment = Alignment.Center
@@ -179,7 +187,7 @@ fun WidgetConfigScreen(
                 Box(
                     modifier = Modifier
                         .width(310.dp)
-                        .height(135.dp)
+                        .height(previewHeightDp.dp)
                 ) {
                     Image(
                         bitmap = renderedPreview.backgroundBitmap.asImageBitmap(),
@@ -193,10 +201,43 @@ fun WidgetConfigScreen(
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.FillBounds
                     )
+                    if (config.showControls) {
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(
+                                    horizontal = config.paddingDp.dp,
+                                    vertical = config.paddingBottomDp.dp
+                                ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (config.showPrevNext) {
+                                PreviewControlButton(
+                                    iconRes = R.drawable.ic_geom_prev,
+                                    config = config,
+                                    buttonBgBitmap = renderedPreview.buttonBgBitmap
+                                )
+                            }
+                            PreviewControlButton(
+                                iconRes = if (sampleTrack.isPlaying) R.drawable.ic_geom_pause else R.drawable.ic_geom_play,
+                                config = config,
+                                buttonBgBitmap = renderedPreview.buttonBgBitmap,
+                                isMain = true
+                            )
+                            if (config.showPrevNext) {
+                                PreviewControlButton(
+                                    iconRes = R.drawable.ic_geom_next,
+                                    config = config,
+                                    buttonBgBitmap = renderedPreview.buttonBgBitmap
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
-            TabRow(selectedTabIndex = selectedTab) {
+            ScrollableTabRow(selectedTabIndex = selectedTab, edgePadding = 12.dp) {
                 tabs.forEachIndexed { index, title ->
                     Tab(
                         selected = selectedTab == index,
@@ -214,14 +255,19 @@ fun WidgetConfigScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 when (selectedTab) {
-                    0 -> PositionAndLayoutTab(config) { config = it }
-                    1 -> FontAndSizeTab(
+                    0 -> PresetsAndJsonTab(
+                        config = config,
+                        onApplyConfig = { config = it }
+                    )
+                    1 -> PositionAndLayoutTab(config) { config = it }
+                    2 -> FontAndSizeTab(
                         config = config,
                         onUpdate = { config = it },
                         onImportFont = { fontPicker.launch(arrayOf("font/ttf", "font/otf", "application/octet-stream", "*/*")) }
                     )
-                    2 -> AppearanceTab(config) { config = it }
-                    3 -> MetadataTab(config) { config = it }
+                    3 -> AppearanceTab(config) { config = it }
+                    4 -> ControlsAndAnimTab(config) { config = it }
+                    5 -> MetadataTab(config) { config = it }
                 }
             }
         }
@@ -229,8 +275,119 @@ fun WidgetConfigScreen(
 }
 
 @Composable
+private fun PreviewControlButton(
+    iconRes: Int,
+    config: WidgetConfig,
+    buttonBgBitmap: android.graphics.Bitmap,
+    isMain: Boolean = false
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) config.pressAnimStrength.previewScale else 1f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = 500f),
+        label = "btnScale"
+    )
+    val sizeDp = if (isMain) config.buttonSizeDp + 4f else config.buttonSizeDp
+    val iconColor = Color(0xFF000000 or (config.iconsColorHex and 0xFFFFFF).toLong())
+
+    Box(
+        modifier = Modifier
+            .size(sizeDp.dp)
+            .scale(scale)
+            .clickable(interactionSource = interactionSource, indication = null, onClick = {}),
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            bitmap = buttonBgBitmap.asImageBitmap(),
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.FillBounds
+        )
+        Image(
+            painter = painterResource(id = iconRes),
+            contentDescription = null,
+            colorFilter = ColorFilter.tint(iconColor),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(8.dp)
+        )
+    }
+}
+
+@Composable
+private fun PresetsAndJsonTab(
+    config: WidgetConfig,
+    onApplyConfig: (WidgetConfig) -> Unit
+) {
+    val context = LocalContext.current
+
+    SectionLabel("Poweramp 剪贴板配置导入 / 导出")
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Button(
+            onClick = {
+                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                val text = cm.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+                if (text.isBlank()) {
+                    Toast.makeText(context, "剪贴板为空，请先复制 Poweramp 小组件配置文本", Toast.LENGTH_SHORT).show()
+                } else {
+                    runCatching { PowerampJsonConfig.importFromJson(text, config) }
+                        .onSuccess {
+                            onApplyConfig(it)
+                            Toast.makeText(context, "已导入 Poweramp 配置: ${it.presetLabel}", Toast.LENGTH_SHORT).show()
+                        }
+                        .onFailure {
+                            Toast.makeText(context, "JSON 格式解析失败，请确认粘贴的是完整配置", Toast.LENGTH_SHORT).show()
+                        }
+                }
+            },
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(Icons.Default.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("从剪贴板导入")
+        }
+
+        OutlinedButton(
+            onClick = {
+                val json = PowerampJsonConfig.exportToJson(config)
+                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("PowerampWidgetConfig", json))
+                Toast.makeText(context, "已导出配置 JSON 到剪贴板", Toast.LENGTH_SHORT).show()
+            },
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("导出到剪贴板")
+        }
+    }
+
+    SectionLabel("内置多风格模板")
+    WidgetPresets.all.forEach { preset ->
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onApplyConfig(preset.config) },
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = if (config.presetLabel == preset.config.presetLabel && config.layoutMode == preset.config.layoutMode)
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+                else MaterialTheme.colorScheme.surfaceVariant
+            )
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Text(preset.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(4.dp))
+                Text(preset.desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
 private fun PositionAndLayoutTab(config: WidgetConfig, onUpdate: (WidgetConfig) -> Unit) {
-    SectionLabel("布局模式")
+    SectionLabel("布局模式（支持专辑封面铺底）")
     Row(
         modifier = Modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -266,8 +423,14 @@ private fun PositionAndLayoutTab(config: WidgetConfig, onUpdate: (WidgetConfig) 
         }
     }
 
-    SliderRow("内边距", config.paddingDp, 6f..28f, "${config.paddingDp.roundToInt()} dp") {
+    SliderRow("左右内边距", config.paddingDp, 4f..32f, "${config.paddingDp.roundToInt()} dp") {
         onUpdate(config.copy(paddingDp = it))
+    }
+    SliderRow("顶部内边距", config.paddingVerDp, 4f..36f, "${config.paddingVerDp.roundToInt()} dp") {
+        onUpdate(config.copy(paddingVerDp = it))
+    }
+    SliderRow("底部内边距", config.paddingBottomDp, 4f..36f, "${config.paddingBottomDp.roundToInt()} dp") {
+        onUpdate(config.copy(paddingBottomDp = it))
     }
     SliderRow("水平位置偏移 (X)", config.offsetXdp, -32f..32f, "${config.offsetXdp.roundToInt()} dp") {
         onUpdate(config.copy(offsetXdp = it))
@@ -322,18 +485,26 @@ private fun FontAndSizeTab(
     SliderRow("音轨号/状态大小", config.metaSizeSp, 9f..18f, "${config.metaSizeSp.roundToInt()} sp") {
         onUpdate(config.copy(metaSizeSp = it))
     }
-    SliderRow("专辑封面尺寸", config.coverSizeDp, 48f..130f, "${config.coverSizeDp.roundToInt()} dp") {
+    SliderRow("独立封面尺寸", config.coverSizeDp, 48f..130f, "${config.coverSizeDp.roundToInt()} dp") {
         onUpdate(config.copy(coverSizeDp = it))
     }
 }
 
 @Composable
 private fun AppearanceTab(config: WidgetConfig, onUpdate: (WidgetConfig) -> Unit) {
-    SliderRow("背景透明度", config.bgOpacity, 0f..1f, "${(config.bgOpacity * 100).roundToInt()}%") {
+    if (config.layoutMode == WidgetLayoutMode.BACKDROP) {
+        SliderRow("专辑铺底透明度 (aa_alpha)", config.aaAlpha, 0.1f..1f, "${(config.aaAlpha * 100).roundToInt()}%") {
+            onUpdate(config.copy(aaAlpha = it))
+        }
+    }
+    SliderRow("背景底色透明度", config.bgOpacity, 0f..1f, "${(config.bgOpacity * 100).roundToInt()}%") {
         onUpdate(config.copy(bgOpacity = it))
     }
     SliderRow("文字透明度", config.textOpacity, 0.2f..1f, "${(config.textOpacity * 100).roundToInt()}%") {
         onUpdate(config.copy(textOpacity = it))
+    }
+    SliderRow("文字阴影强度", config.shadowAlpha, 0f..1f, "${(config.shadowAlpha * 100).roundToInt()}%") {
+        onUpdate(config.copy(shadowAlpha = it))
     }
     SliderRow("卡片圆角 (澎湃OS)", config.bgCornerDp, 0f..28f, "${config.bgCornerDp.roundToInt()} dp") {
         onUpdate(config.copy(bgCornerDp = it))
@@ -348,7 +519,7 @@ private fun AppearanceTab(config: WidgetConfig, onUpdate: (WidgetConfig) -> Unit
 
     if (!config.followAlbumColor) {
         SectionLabel("背景颜色")
-        val bgSwatches = listOf(0x1A1C24, 0xFFFFFF, 0x102A43, 0x2B1B2E, 0x162923, 0x2D241E)
+        val bgSwatches = listOf(0x161820, 0x000000, 0xFFFFFF, 0x102A43, 0x2B1B2E, 0x162923)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             bgSwatches.forEach { hex ->
                 ColorDot(hex = hex, selected = config.bgColorHex == hex) {
@@ -369,7 +540,7 @@ private fun AppearanceTab(config: WidgetConfig, onUpdate: (WidgetConfig) -> Unit
     }
 
     SectionLabel("强调色 (音轨号与状态)")
-    val accentSwatches = listOf(0xFF6D3B, 0x4CC9F0, 0x80ED99, 0xFFD166, 0xFF70A6)
+    val accentSwatches = listOf(0xFF6D3B, 0x4CC9F0, 0x80ED99, 0xFFD166, 0xFFFFFF)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         accentSwatches.forEach { hex ->
             ColorDot(hex = hex, selected = config.accentColorHex == hex) {
@@ -380,8 +551,65 @@ private fun AppearanceTab(config: WidgetConfig, onUpdate: (WidgetConfig) -> Unit
 }
 
 @Composable
+private fun ControlsAndAnimTab(config: WidgetConfig, onUpdate: (WidgetConfig) -> Unit) {
+    SwitchRow("显示播放控制栏", config.showControls) { onUpdate(config.copy(showControls = it)) }
+    if (config.showControls) {
+        SwitchRow("显示上一曲 / 下一曲", config.showPrevNext) { onUpdate(config.copy(showPrevNext = it)) }
+
+        SectionLabel("按钮底色形状")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ButtonShapeStyle.entries.forEach { style ->
+                FilterChip(
+                    selected = config.buttonStyle == style,
+                    onClick = { onUpdate(config.copy(buttonStyle = style)) },
+                    label = { Text(style.label) }
+                )
+            }
+        }
+
+        SectionLabel("按下缩放动画强度（可点击上方预览测试）")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PressAnimStrength.entries.forEach { anim ->
+                FilterChip(
+                    selected = config.pressAnimStrength == anim,
+                    onClick = { onUpdate(config.copy(pressAnimStrength = anim)) },
+                    label = { Text(anim.label) }
+                )
+            }
+        }
+
+        SliderRow("按钮大小", config.buttonSizeDp, 28f..48f, "${config.buttonSizeDp.roundToInt()} dp") {
+            onUpdate(config.copy(buttonSizeDp = it))
+        }
+        SliderRow("按钮底色透明度", config.buttonOpacity, 0f..1f, "${(config.buttonOpacity * 100).roundToInt()}%") {
+            onUpdate(config.copy(buttonOpacity = it))
+        }
+
+        SectionLabel("几何图标颜色 (icons_color)")
+        val iconSwatches = listOf(0xFFFFFF, 0x111318, 0xFF6D3B, 0xFFD166, 0x4CC9F0)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            iconSwatches.forEach { hex ->
+                ColorDot(hex = hex, selected = config.iconsColorHex == hex) {
+                    onUpdate(config.copy(iconsColorHex = hex))
+                }
+            }
+        }
+
+        SectionLabel("按钮底色 (button_color)")
+        val btnSwatches = listOf(0x000000, 0x1F222C, 0xFFFFFF, 0xFF6D3B, 0x2B1B2E)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            btnSwatches.forEach { hex ->
+                ColorDot(hex = hex, selected = config.buttonColorHex == hex) {
+                    onUpdate(config.copy(buttonColorHex = hex))
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun MetadataTab(config: WidgetConfig, onUpdate: (WidgetConfig) -> Unit) {
-    SwitchRow("显示专辑封面", config.showCover) { onUpdate(config.copy(showCover = it)) }
+    SwitchRow("显示独立专辑封面", config.showCover) { onUpdate(config.copy(showCover = it)) }
     SwitchRow("显示歌曲名称", config.showTitle) { onUpdate(config.copy(showTitle = it)) }
     SwitchRow("显示音轨号", config.showTrackNumber) { onUpdate(config.copy(showTrackNumber = it)) }
 
@@ -400,7 +628,7 @@ private fun MetadataTab(config: WidgetConfig, onUpdate: (WidgetConfig) -> Unit) 
 
     SwitchRow("显示艺术家", config.showArtist) { onUpdate(config.copy(showArtist = it)) }
     SwitchRow("显示专辑名称", config.showAlbum) { onUpdate(config.copy(showAlbum = it)) }
-    SwitchRow("显示播放状态 (▶/⏸)", config.showPlayState) { onUpdate(config.copy(showPlayState = it)) }
+    SwitchRow("显示播放状态 (PLAYING/PAUSED)", config.showPlayState) { onUpdate(config.copy(showPlayState = it)) }
 }
 
 @Composable
@@ -443,7 +671,7 @@ private fun ColorDot(hex: Int, selected: Boolean, onClick: () -> Unit) {
         modifier = Modifier
             .size(34.dp)
             .clip(CircleShape)
-            .background(Color(0xFF000000 or hex.toLong()))
+            .background(Color(0xFF000000 or (hex and 0xFFFFFF).toLong()))
             .border(
                 width = if (selected) 3.dp else 1.dp,
                 color = if (selected) MaterialTheme.colorScheme.primary else Color.Gray,
@@ -453,7 +681,7 @@ private fun ColorDot(hex: Int, selected: Boolean, onClick: () -> Unit) {
     )
 }
 
-private fun copyFontToInternal(context: android.content.Context, uri: Uri): Pair<String, String>? {
+private fun copyFontToInternal(context: Context, uri: Uri): Pair<String, String>? {
     return runCatching {
         var displayName = "custom_font.ttf"
         context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->

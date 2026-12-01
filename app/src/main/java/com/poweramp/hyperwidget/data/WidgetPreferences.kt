@@ -3,13 +3,7 @@ package com.poweramp.hyperwidget.data
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import com.poweramp.hyperwidget.model.FontFamilyOption
-import com.poweramp.hyperwidget.model.HorizontalAlign
-import com.poweramp.hyperwidget.model.PowerampTrack
-import com.poweramp.hyperwidget.model.TrackNumberStyle
-import com.poweramp.hyperwidget.model.VerticalAlign
-import com.poweramp.hyperwidget.model.WidgetConfig
-import com.poweramp.hyperwidget.model.WidgetLayoutMode
+import com.poweramp.hyperwidget.model.*
 import java.io.File
 import java.io.FileOutputStream
 
@@ -58,10 +52,10 @@ object WidgetPreferences {
             if (file.exists()) file.delete()
             return
         }
-        val scaled = scaleBitmapDown(bitmap, 512)
+        val scaled = scaleBitmapDown(bitmap, 600)
         runCatching {
             FileOutputStream(file).use { out ->
-                scaled.compress(Bitmap.CompressFormat.JPEG, 90, out)
+                scaled.compress(Bitmap.CompressFormat.JPEG, 92, out)
             }
         }
     }
@@ -88,12 +82,15 @@ object WidgetPreferences {
     fun saveConfig(context: Context, appWidgetId: Int, config: WidgetConfig) {
         val prefix = if (appWidgetId <= 0) "default_" else "w_${appWidgetId}_"
         context.getSharedPreferences(PREF_WIDGET_CONFIG, Context.MODE_PRIVATE).edit().apply {
+            putString("${prefix}presetLabel", config.presetLabel)
             putString("${prefix}layoutMode", config.layoutMode.name)
             putString("${prefix}horizontalAlign", config.horizontalAlign.name)
             putString("${prefix}verticalAlign", config.verticalAlign.name)
             putFloat("${prefix}offsetXdp", config.offsetXdp)
             putFloat("${prefix}offsetYdp", config.offsetYdp)
             putFloat("${prefix}paddingDp", config.paddingDp)
+            putFloat("${prefix}paddingVerDp", config.paddingVerDp)
+            putFloat("${prefix}paddingBottomDp", config.paddingBottomDp)
             putString("${prefix}fontFamily", config.fontFamily.name)
             putString("${prefix}customFontPath", config.customFontPath)
             putString("${prefix}customFontName", config.customFontName)
@@ -104,10 +101,15 @@ object WidgetPreferences {
             putFloat("${prefix}coverCornerDp", config.coverCornerDp)
             putFloat("${prefix}bgCornerDp", config.bgCornerDp)
             putFloat("${prefix}bgOpacity", config.bgOpacity)
+            putFloat("${prefix}aaAlpha", config.aaAlpha)
             putFloat("${prefix}textOpacity", config.textOpacity)
+            putFloat("${prefix}shadowAlpha", config.shadowAlpha)
             putInt("${prefix}bgColorHex", config.bgColorHex)
             putInt("${prefix}textColorHex", config.textColorHex)
             putInt("${prefix}accentColorHex", config.accentColorHex)
+            putInt("${prefix}iconsColorHex", config.iconsColorHex)
+            putInt("${prefix}buttonColorHex", config.buttonColorHex)
+            putFloat("${prefix}buttonOpacity", config.buttonOpacity)
             putBoolean("${prefix}followAlbumColor", config.followAlbumColor)
             putBoolean("${prefix}showCover", config.showCover)
             putBoolean("${prefix}showTitle", config.showTitle)
@@ -115,6 +117,12 @@ object WidgetPreferences {
             putBoolean("${prefix}showArtist", config.showArtist)
             putBoolean("${prefix}showAlbum", config.showAlbum)
             putBoolean("${prefix}showPlayState", config.showPlayState)
+            putBoolean("${prefix}showControls", config.showControls)
+            putBoolean("${prefix}showPrevNext", config.showPrevNext)
+            putString("${prefix}buttonStyle", config.buttonStyle.name)
+            putString("${prefix}buttonPosition", config.buttonPosition.name)
+            putFloat("${prefix}buttonSizeDp", config.buttonSizeDp)
+            putString("${prefix}pressAnimStrength", config.pressAnimStrength.name)
             putString("${prefix}trackNumberStyle", config.trackNumberStyle.name)
             apply()
         }
@@ -127,41 +135,55 @@ object WidgetPreferences {
         } else {
             "default_"
         }
+        val def = WidgetConfig()
         return WidgetConfig(
-            layoutMode = enumOrDefault(sp.getString("${prefix}layoutMode", null), WidgetLayoutMode.LEFT_COVER),
-            horizontalAlign = enumOrDefault(sp.getString("${prefix}horizontalAlign", null), HorizontalAlign.START),
-            verticalAlign = enumOrDefault(sp.getString("${prefix}verticalAlign", null), VerticalAlign.CENTER),
-            offsetXdp = sp.getFloat("${prefix}offsetXdp", 0f),
-            offsetYdp = sp.getFloat("${prefix}offsetYdp", 0f),
-            paddingDp = sp.getFloat("${prefix}paddingDp", 14f),
-            fontFamily = enumOrDefault(sp.getString("${prefix}fontFamily", null), FontFamilyOption.SANS),
-            customFontPath = sp.getString("${prefix}customFontPath", "") ?: "",
-            customFontName = sp.getString("${prefix}customFontName", "") ?: "",
-            titleSizeSp = sp.getFloat("${prefix}titleSizeSp", 16f),
-            subtitleSizeSp = sp.getFloat("${prefix}subtitleSizeSp", 12f),
-            metaSizeSp = sp.getFloat("${prefix}metaSizeSp", 11f),
-            coverSizeDp = sp.getFloat("${prefix}coverSizeDp", 76f),
-            coverCornerDp = sp.getFloat("${prefix}coverCornerDp", 14f),
-            bgCornerDp = sp.getFloat("${prefix}bgCornerDp", 20f),
-            bgOpacity = sp.getFloat("${prefix}bgOpacity", 0.80f),
-            textOpacity = sp.getFloat("${prefix}textOpacity", 1.0f),
-            bgColorHex = sp.getInt("${prefix}bgColorHex", 0x1A1C24),
-            textColorHex = sp.getInt("${prefix}textColorHex", 0xFFFFFF),
-            accentColorHex = sp.getInt("${prefix}accentColorHex", 0xFF6D3B),
-            followAlbumColor = sp.getBoolean("${prefix}followAlbumColor", true),
-            showCover = sp.getBoolean("${prefix}showCover", true),
-            showTitle = sp.getBoolean("${prefix}showTitle", true),
-            showTrackNumber = sp.getBoolean("${prefix}showTrackNumber", true),
-            showArtist = sp.getBoolean("${prefix}showArtist", true),
-            showAlbum = sp.getBoolean("${prefix}showAlbum", true),
-            showPlayState = sp.getBoolean("${prefix}showPlayState", true),
-            trackNumberStyle = enumOrDefault(sp.getString("${prefix}trackNumberStyle", null), TrackNumberStyle.HASH)
+            presetLabel = sp.getString("${prefix}presetLabel", def.presetLabel) ?: def.presetLabel,
+            layoutMode = enumOrDefault(sp.getString("${prefix}layoutMode", null), def.layoutMode),
+            horizontalAlign = enumOrDefault(sp.getString("${prefix}horizontalAlign", null), def.horizontalAlign),
+            verticalAlign = enumOrDefault(sp.getString("${prefix}verticalAlign", null), def.verticalAlign),
+            offsetXdp = sp.getFloat("${prefix}offsetXdp", def.offsetXdp),
+            offsetYdp = sp.getFloat("${prefix}offsetYdp", def.offsetYdp),
+            paddingDp = sp.getFloat("${prefix}paddingDp", def.paddingDp),
+            paddingVerDp = sp.getFloat("${prefix}paddingVerDp", def.paddingVerDp),
+            paddingBottomDp = sp.getFloat("${prefix}paddingBottomDp", def.paddingBottomDp),
+            fontFamily = enumOrDefault(sp.getString("${prefix}fontFamily", null), def.fontFamily),
+            customFontPath = sp.getString("${prefix}customFontPath", def.customFontPath) ?: "",
+            customFontName = sp.getString("${prefix}customFontName", def.customFontName) ?: "",
+            titleSizeSp = sp.getFloat("${prefix}titleSizeSp", def.titleSizeSp),
+            subtitleSizeSp = sp.getFloat("${prefix}subtitleSizeSp", def.subtitleSizeSp),
+            metaSizeSp = sp.getFloat("${prefix}metaSizeSp", def.metaSizeSp),
+            coverSizeDp = sp.getFloat("${prefix}coverSizeDp", def.coverSizeDp),
+            coverCornerDp = sp.getFloat("${prefix}coverCornerDp", def.coverCornerDp),
+            bgCornerDp = sp.getFloat("${prefix}bgCornerDp", def.bgCornerDp),
+            bgOpacity = sp.getFloat("${prefix}bgOpacity", def.bgOpacity),
+            aaAlpha = sp.getFloat("${prefix}aaAlpha", def.aaAlpha),
+            textOpacity = sp.getFloat("${prefix}textOpacity", def.textOpacity),
+            shadowAlpha = sp.getFloat("${prefix}shadowAlpha", def.shadowAlpha),
+            bgColorHex = sp.getInt("${prefix}bgColorHex", def.bgColorHex),
+            textColorHex = sp.getInt("${prefix}textColorHex", def.textColorHex),
+            accentColorHex = sp.getInt("${prefix}accentColorHex", def.accentColorHex),
+            iconsColorHex = sp.getInt("${prefix}iconsColorHex", def.iconsColorHex),
+            buttonColorHex = sp.getInt("${prefix}buttonColorHex", def.buttonColorHex),
+            buttonOpacity = sp.getFloat("${prefix}buttonOpacity", def.buttonOpacity),
+            followAlbumColor = sp.getBoolean("${prefix}followAlbumColor", def.followAlbumColor),
+            showCover = sp.getBoolean("${prefix}showCover", def.showCover),
+            showTitle = sp.getBoolean("${prefix}showTitle", def.showTitle),
+            showTrackNumber = sp.getBoolean("${prefix}showTrackNumber", def.showTrackNumber),
+            showArtist = sp.getBoolean("${prefix}showArtist", def.showArtist),
+            showAlbum = sp.getBoolean("${prefix}showAlbum", def.showAlbum),
+            showPlayState = sp.getBoolean("${prefix}showPlayState", def.showPlayState),
+            showControls = sp.getBoolean("${prefix}showControls", def.showControls),
+            showPrevNext = sp.getBoolean("${prefix}showPrevNext", def.showPrevNext),
+            buttonStyle = enumOrDefault(sp.getString("${prefix}buttonStyle", null), def.buttonStyle),
+            buttonPosition = enumOrDefault(sp.getString("${prefix}buttonPosition", null), def.buttonPosition),
+            buttonSizeDp = sp.getFloat("${prefix}buttonSizeDp", def.buttonSizeDp),
+            pressAnimStrength = enumOrDefault(sp.getString("${prefix}pressAnimStrength", null), def.pressAnimStrength),
+            trackNumberStyle = enumOrDefault(sp.getString("${prefix}trackNumberStyle", null), def.trackNumberStyle)
         )
     }
 
     fun copyConfig(context: Context, fromWidgetId: Int, toWidgetId: Int) {
-        val cfg = loadConfig(context, fromWidgetId)
-        saveConfig(context, toWidgetId, cfg)
+        saveConfig(context, toWidgetId, loadConfig(context, fromWidgetId))
     }
 
     fun deleteConfig(context: Context, appWidgetId: Int) {

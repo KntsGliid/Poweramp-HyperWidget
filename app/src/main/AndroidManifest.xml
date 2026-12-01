@@ -2,7 +2,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Android 11+ / HyperOS 4 Package Visibility for Poweramp -->
     <queries>
         <package android:name="com.maxmpz.audioplayer" />
         <package android:name="com.maxmpz.audioplayer.unlock" />
@@ -12,7 +11,8 @@
         <intent>
             <action android:name="com.maxmpz.audioplayer.ACTION_SHOW_CURRENT" />
         </intent>
-        <provider android:authorities="com.maxmpz.audioplayer.data;com.maxmpz.audioplayer.aa" />
+        <provider android:authorities="com.maxmpz.audioplayer.data" />
+        <provider android:authorities="com.maxmpz.audioplayer.aa" />
     </queries>
 
     <application
@@ -23,12 +23,6 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.PowerampHyperWidget">
 
-        <!-- Xiaomi HyperOS / MIUI Widget Version (required >= 1) -->
-        <meta-data
-            android:name="miuiWidgetVersion"
-            android:value="1" />
-
-        <!-- Main App & Guide Activity -->
         <activity
             android:name=".ui.MainActivity"
             android:exported="true"
@@ -39,7 +33,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Widget Configuration & HyperOS Edit Activity -->
         <activity
             android:name=".ui.WidgetConfigActivity"
             android:exported="true"
@@ -47,17 +40,8 @@
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
             </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data
-                    android:host="com.poweramp.hyperwidget"
-                    android:pathPrefix="/widget/edit"
-                    android:scheme="hyperwidget" />
-            </intent-filter>
         </activity>
 
-        <!-- Transparent Trampoline Activity for HyperOS-compliant Poweramp Launch -->
         <activity
             android:name=".ui.LaunchPowerampActivity"
             android:excludeFromRecents="true"
@@ -65,7 +49,20 @@
             android:noHistory="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
-        <!-- 4x2 Poweramp HyperOS Widget Provider -->
+        <!-- 4x4 Poweramp Album Widget -->
+        <receiver
+            android:name=".widget.PowerampWidgetProvider4x4"
+            android:exported="true"
+            android:label="@string/widget_name_4x4">
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info_4x4" />
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 4x2 Poweramp Music Widget -->
         <receiver
             android:name=".widget.PowerampWidgetProvider4x2"
             android:exported="true"
@@ -73,22 +70,12 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_info_4x2" />
-            <meta-data
-                android:name="miuiWidget"
-                android:value="true" />
-            <meta-data
-                android:name="miuiWidgetRefresh"
-                android:value="exposure" />
-            <meta-data
-                android:name="miuiWidgetRefreshMinInterval"
-                android:value="10000" />
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="miui.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
         </receiver>
 
-        <!-- 2x2 Poweramp HyperOS Widget Provider -->
+        <!-- 2x2 Poweramp Mini Widget -->
         <receiver
             android:name=".widget.PowerampWidgetProvider2x2"
             android:exported="true"
@@ -96,22 +83,23 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_info_2x2" />
-            <meta-data
-                android:name="miuiWidget"
-                android:value="true" />
-            <meta-data
-                android:name="miuiWidgetRefresh"
-                android:value="exposure" />
-            <meta-data
-                android:name="miuiWidgetRefreshMinInterval"
-                android:value="10000" />
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="miui.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
         </receiver>
 
-        <!-- Poweramp Broadcast Receiver (Manifest-registered for track/status updates) -->
+        <!-- Widget Playback Controls Receiver -->
+        <receiver
+            android:name=".poweramp.PowerampControlReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.poweramp.hyperwidget.ACTION_PREV" />
+                <action android:name="com.poweramp.hyperwidget.ACTION_PLAY_PAUSE" />
+                <action android:name="com.poweramp.hyperwidget.ACTION_NEXT" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Poweramp Broadcast Receiver -->
         <receiver
             android:name=".poweramp.PowerampBroadcastReceiver"
             android:exported="true"
@@ -124,7 +112,7 @@
             </intent-filter>
         </receiver>
 
-        <!-- MediaSession / Notification Listener Fallback for instant metadata & album art sync -->
+        <!-- MediaSession / Notification Listener Fallback -->
         <service
             android:name=".poweramp.PowerampNotificationListener"
             android:exported="true"

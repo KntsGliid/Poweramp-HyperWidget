@@ -1,31 +1,20 @@
 package com.poweramp.hyperwidget.widget
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapShader
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.RectF
-import android.graphics.Shader
-import android.graphics.Typeface
+import android.graphics.*
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
 import androidx.palette.graphics.Palette
-import com.poweramp.hyperwidget.model.FontFamilyOption
-import com.poweramp.hyperwidget.model.HorizontalAlign
-import com.poweramp.hyperwidget.model.PowerampTrack
-import com.poweramp.hyperwidget.model.VerticalAlign
-import com.poweramp.hyperwidget.model.WidgetConfig
-import com.poweramp.hyperwidget.model.WidgetLayoutMode
+import com.poweramp.hyperwidget.model.*
 import java.io.File
 import kotlin.math.roundToInt
 
 data class RenderedWidgetBitmaps(
     val backgroundBitmap: Bitmap,
-    val contentBitmap: Bitmap
+    val contentBitmap: Bitmap,
+    val buttonBgBitmap: Bitmap
 )
 
 object WidgetRenderer {
@@ -39,17 +28,18 @@ object WidgetRenderer {
         heightDp: Int
     ): RenderedWidgetBitmaps {
         val density = context.resources.displayMetrics.density
-        val maxScale = minOf(density, 720f / maxOf(widthDp, heightDp, 1).toFloat())
+        val maxScale = minOf(density, 640f / maxOf(widthDp, heightDp, 1).toFloat())
         val scale = maxScale.coerceAtLeast(1.5f)
 
-        val widthPx = (widthDp * scale).roundToInt().coerceIn(200, 900)
-        val heightPx = (heightDp * scale).roundToInt().coerceIn(160, 900)
+        val widthPx = (widthDp * scale).roundToInt().coerceIn(200, 760)
+        val heightPx = (heightDp * scale).roundToInt().coerceIn(160, 760)
 
         val resolvedBgColor = resolveBackgroundColor(config, albumArt)
         val bgBitmap = renderBackground(widthPx, heightPx, scale, config, resolvedBgColor, albumArt)
         val contentBitmap = renderContent(context, widthPx, heightPx, scale, track, albumArt, config)
+        val buttonBgBitmap = renderButtonBackground(config, scale)
 
-        return RenderedWidgetBitmaps(bgBitmap, contentBitmap)
+        return RenderedWidgetBitmaps(bgBitmap, contentBitmap, buttonBgBitmap)
     }
 
     private fun resolveBackgroundColor(config: WidgetConfig, albumArt: Bitmap?): Int {
@@ -77,26 +67,69 @@ object WidgetRenderer {
         val canvas = Canvas(bmp)
         val cornerPx = config.bgCornerDp * scale
         val rect = RectF(0f, 0f, widthPx.toFloat(), heightPx.toFloat())
-        val alpha = (config.bgOpacity.coerceIn(0f, 1f) * 255).roundToInt()
 
-        if (config.layoutMode == WidgetLayoutMode.BACKDROP && albumArt != null && alpha > 0) {
-            val scaledCover = centerCropBitmap(albumArt, widthPx, heightPx)
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = BitmapShader(scaledCover, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-                this.alpha = alpha
+        val bgAlpha = (config.bgOpacity.coerceIn(0f, 1f) * 255).roundToInt()
+        if (bgAlpha > 0) {
+            val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(bgAlpha, Color.red(rgbColor), Color.green(rgbColor), Color.blue(rgbColor))
             }
-            canvas.drawRoundRect(rect, cornerPx, cornerPx, paint)
-
-            val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.argb((alpha * 0.55f).roundToInt(), 12, 14, 20)
-            }
-            canvas.drawRoundRect(rect, cornerPx, cornerPx, scrimPaint)
-        } else {
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.argb(alpha, Color.red(rgbColor), Color.green(rgbColor), Color.blue(rgbColor))
-            }
-            canvas.drawRoundRect(rect, cornerPx, cornerPx, paint)
+            canvas.drawRoundRect(rect, cornerPx, cornerPx, bgPaint)
         }
+
+        if (config.layoutMode == WidgetLayoutMode.BACKDROP) {
+            val aaAlphaInt = (config.aaAlpha.coerceIn(0f, 1f) * 255).roundToInt()
+            if (albumArt != null && aaAlphaInt > 0) {
+                val scaledCover = centerCropBitmap(albumArt, widthPx, heightPx)
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = BitmapShader(scaledCover, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+                    alpha = aaAlphaInt
+                }
+                canvas.drawRoundRect(rect, cornerPx, cornerPx, paint)
+
+                // Poweramp Album 风格双段渐暗遮罩，确保白色文字在亮色封面上依然清晰
+                val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        0f, 0f, 0f, heightPx.toFloat(),
+                        intArrayOf(
+                            Color.argb((aaAlphaInt * 0.52f).roundToInt(), 10, 12, 16),
+                            Color.argb((aaAlphaInt * 0.18f).roundToInt(), 10, 12, 16),
+                            Color.argb((aaAlphaInt * 0.62f).roundToInt(), 10, 12, 16)
+                        ),
+                        floatArrayOf(0f, 0.45f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+                canvas.drawRoundRect(rect, cornerPx, cornerPx, scrimPaint)
+            } else if (bgAlpha == 0) {
+                // 无封面时给出优雅半透明暗底占位
+                val fallbackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.argb(175, 22, 24, 32)
+                }
+                canvas.drawRoundRect(rect, cornerPx, cornerPx, fallbackPaint)
+            }
+        }
+        return bmp
+    }
+
+    private fun renderButtonBackground(config: WidgetConfig, scale: Float): Bitmap {
+        val sizePx = (config.buttonSizeDp * scale).roundToInt().coerceIn(48, 160)
+        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        if (config.buttonStyle == ButtonShapeStyle.GHOST || config.buttonOpacity <= 0.01f) {
+            return bmp
+        }
+        val alpha = (config.buttonOpacity.coerceIn(0f, 1f) * 255).roundToInt()
+        val rgb = config.buttonColorHex and 0xFFFFFF
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(alpha, Color.red(rgb), Color.green(rgb), Color.blue(rgb))
+        }
+        val rect = RectF(0f, 0f, sizePx.toFloat(), sizePx.toFloat())
+        val radius = when (config.buttonStyle) {
+            ButtonShapeStyle.CIRCLE -> sizePx / 2f
+            ButtonShapeStyle.PILL -> sizePx * 0.28f
+            ButtonShapeStyle.GHOST -> 0f
+        }
+        canvas.drawRoundRect(rect, radius, radius, paint)
         return bmp
     }
 
@@ -114,37 +147,27 @@ object WidgetRenderer {
 
         val typeface = loadTypeface(context, config)
         val textAlpha = (config.textOpacity.coerceIn(0.15f, 1f) * 255).roundToInt()
+        val shadowAlphaInt = (config.shadowAlpha.coerceIn(0f, 1f) * 255).roundToInt()
         val baseTextColor = config.textColorHex and 0x00FFFFFF
-        val primaryTextColor = Color.argb(
-            textAlpha,
-            Color.red(baseTextColor),
-            Color.green(baseTextColor),
-            Color.blue(baseTextColor)
-        )
-        val secondaryTextColor = Color.argb(
-            (textAlpha * 0.78f).roundToInt(),
-            Color.red(baseTextColor),
-            Color.green(baseTextColor),
-            Color.blue(baseTextColor)
-        )
+        val primaryTextColor = Color.argb(textAlpha, Color.red(baseTextColor), Color.green(baseTextColor), Color.blue(baseTextColor))
+        val secondaryTextColor = Color.argb((textAlpha * 0.80f).roundToInt(), Color.red(baseTextColor), Color.green(baseTextColor), Color.blue(baseTextColor))
         val accentRgb = config.accentColorHex and 0x00FFFFFF
-        val accentColor = Color.argb(
-            textAlpha,
-            Color.red(accentRgb),
-            Color.green(accentRgb),
-            Color.blue(accentRgb)
-        )
+        val accentColor = Color.argb(textAlpha, Color.red(accentRgb), Color.green(accentRgb), Color.blue(accentRgb))
 
-        val padPx = config.paddingDp * scale
+        val padH = config.paddingDp * scale
+        val padTop = config.paddingVerDp * scale
+        val controlsReserve = if (config.showControls) (config.buttonSizeDp + 18f) * scale else config.paddingBottomDp * scale
+        val padBottom = maxOf(config.paddingBottomDp * scale, controlsReserve)
+
         val offsetX = config.offsetXdp * scale
         val offsetY = config.offsetYdp * scale
 
-        val contentLeft = (padPx + offsetX).coerceIn(4f, widthPx * 0.45f)
-        val contentRight = (widthPx - padPx + offsetX).coerceIn(contentLeft + 60f, widthPx - 4f)
-        val contentTop = (padPx + offsetY).coerceIn(4f, heightPx * 0.45f)
-        val contentBottom = (heightPx - padPx + offsetY).coerceIn(contentTop + 40f, heightPx - 4f)
+        val contentLeft = (padH + offsetX).coerceIn(4f, widthPx * 0.45f)
+        val contentRight = (widthPx - padH + offsetX).coerceIn(contentLeft + 60f, widthPx - 4f)
+        val contentTop = (padTop + offsetY).coerceIn(4f, heightPx * 0.45f)
+        val contentBottom = (heightPx - padBottom + offsetY).coerceIn(contentTop + 36f, heightPx - 4f)
         val availW = (contentRight - contentLeft).coerceAtLeast(40f)
-        val availH = (contentBottom - contentTop).coerceAtLeast(40f)
+        val availH = (contentBottom - contentTop).coerceAtLeast(36f)
 
         val showCoverNow = config.showCover &&
             config.layoutMode != WidgetLayoutMode.TEXT_ONLY &&
@@ -185,7 +208,7 @@ object WidgetRenderer {
                     textAreaTop = contentTop + coverSizePx + (8f * scale)
                     textAreaHeight = (contentBottom - textAreaTop).coerceAtLeast(24f)
                 }
-                else -> { // LEFT_COVER
+                else -> {
                     coverX = contentLeft
                     coverY = when (config.verticalAlign) {
                         VerticalAlign.TOP -> contentTop
@@ -199,14 +222,13 @@ object WidgetRenderer {
             drawAlbumCover(canvas, albumArt, coverX, coverY, coverSizePx, config.coverCornerDp * scale, accentColor)
         }
 
-        // Prepare metadata lines
         val songTitle = if (track.hasData) track.title.ifBlank { "未知歌曲" } else "等待 Poweramp 播放"
         val trackNumStr = if (config.showTrackNumber) track.formattedTrackNumber(config.trackNumberStyle) else ""
         val playBadge = if (config.showPlayState && track.hasData) {
-            if (track.isPlaying) "▶ 播放中" else "⏸ 已暂停"
+            if (track.isPlaying) "PLAYING" else "PAUSED"
         } else ""
 
-        val topMetaLine = listOf(trackNumStr, playBadge).filter { it.isNotBlank() }.joinToString("  •  ")
+        val topMetaLine = listOf(trackNumStr, playBadge).filter { it.isNotBlank() }.joinToString("  /  ")
         val artistLine = if (config.showArtist) track.artist else ""
         val albumLine = if (config.showAlbum) track.album else ""
         val subInfoLine = when {
@@ -220,21 +242,24 @@ object WidgetRenderer {
             HorizontalAlign.END -> Layout.Alignment.ALIGN_OPPOSITE
         }
 
+        val shadowColor = Color.argb(shadowAlphaInt, 0, 0, 0)
         val metaPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             this.typeface = typeface
             textSize = config.metaSizeSp * scale
             color = accentColor
+            if (shadowAlphaInt > 0) setShadowLayer(2.5f * scale, 0f, 1f * scale, shadowColor)
         }
         val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             this.typeface = Typeface.create(typeface, Typeface.BOLD)
             textSize = config.titleSizeSp * scale
             color = primaryTextColor
-            setShadowLayer(2f * scale, 0f, 1f * scale, Color.argb(70, 0, 0, 0))
+            if (shadowAlphaInt > 0) setShadowLayer(3f * scale, 0f, 1.2f * scale, shadowColor)
         }
         val subPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             this.typeface = typeface
             textSize = config.subtitleSizeSp * scale
             color = secondaryTextColor
+            if (shadowAlphaInt > 0) setShadowLayer(2f * scale, 0f, 1f * scale, shadowColor)
         }
 
         val textWidthInt = textAreaWidth.roundToInt().coerceAtLeast(20)
@@ -311,24 +336,30 @@ object WidgetRenderer {
         if (albumArt != null) {
             val cropped = centerCropBitmap(albumArt, size.roundToInt().coerceAtLeast(1), size.roundToInt().coerceAtLeast(1))
             val shader = BitmapShader(cropped, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-            val matrix = android.graphics.Matrix().apply { setTranslate(x, y) }
+            val matrix = Matrix().apply { setTranslate(x, y) }
             shader.setLocalMatrix(matrix)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.shader = shader }
             canvas.drawRoundRect(rect, radius, radius, paint)
         } else {
             val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.argb(55, 255, 255, 255)
+                color = Color.argb(48, 255, 255, 255)
             }
             canvas.drawRoundRect(rect, radius, radius, bgPaint)
 
-            val notePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            // 纯净黑白/强调色几何黑胶唱片占位图形（无 emoji）
+            val cx = x + size / 2f
+            val cy = y + size / 2f
+            val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = size * 0.045f
                 color = accentColor
-                textSize = size * 0.42f
-                textAlign = Paint.Align.CENTER
             }
-            val fm = notePaint.fontMetrics
-            val cy = y + size / 2f - (fm.ascent + fm.descent) / 2f
-            canvas.drawText("♫", x + size / 2f, cy, notePaint)
+            canvas.drawCircle(cx, cy, size * 0.28f, ringPaint)
+            val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.FILL
+                color = accentColor
+            }
+            canvas.drawCircle(cx, cy, size * 0.08f, dotPaint)
         }
     }
 
