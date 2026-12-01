@@ -94,6 +94,8 @@ object WidgetPreferences {
             putString("${prefix}fontFamily", config.fontFamily.name)
             putString("${prefix}customFontPath", config.customFontPath)
             putString("${prefix}customFontName", config.customFontName)
+            putString("${prefix}titleTextStyle", config.titleTextStyle.name)
+            putString("${prefix}subTextStyle", config.subTextStyle.name)
             putFloat("${prefix}titleSizeSp", config.titleSizeSp)
             putFloat("${prefix}subtitleSizeSp", config.subtitleSizeSp)
             putFloat("${prefix}metaSizeSp", config.metaSizeSp)
@@ -102,6 +104,8 @@ object WidgetPreferences {
             putFloat("${prefix}bgCornerDp", config.bgCornerDp)
             putFloat("${prefix}bgOpacity", config.bgOpacity)
             putFloat("${prefix}aaAlpha", config.aaAlpha)
+            putInt("${prefix}scrimColorHex", config.scrimColorHex)
+            putFloat("${prefix}scrimOpacity", config.scrimOpacity)
             putFloat("${prefix}textOpacity", config.textOpacity)
             putFloat("${prefix}shadowAlpha", config.shadowAlpha)
             putInt("${prefix}bgColorHex", config.bgColorHex)
@@ -124,6 +128,13 @@ object WidgetPreferences {
             putFloat("${prefix}buttonSizeDp", config.buttonSizeDp)
             putString("${prefix}pressAnimStrength", config.pressAnimStrength.name)
             putString("${prefix}trackNumberStyle", config.trackNumberStyle.name)
+            putString("${prefix}trackNumberPosition", config.trackNumberPosition.name)
+            putBoolean("${prefix}trackBadgeBgEnabled", config.trackBadgeBgEnabled)
+            putInt("${prefix}trackBadgeBgColorHex", config.trackBadgeBgColorHex)
+            putFloat("${prefix}trackBadgeBgOpacity", config.trackBadgeBgOpacity)
+            putFloat("${prefix}trackBadgeCornerDp", config.trackBadgeCornerDp)
+            putFloat("${prefix}trackBadgePadHdp", config.trackBadgePadHdp)
+            putFloat("${prefix}trackBadgePadVdp", config.trackBadgePadVdp)
             apply()
         }
     }
@@ -149,6 +160,8 @@ object WidgetPreferences {
             fontFamily = enumOrDefault(sp.getString("${prefix}fontFamily", null), def.fontFamily),
             customFontPath = sp.getString("${prefix}customFontPath", def.customFontPath) ?: "",
             customFontName = sp.getString("${prefix}customFontName", def.customFontName) ?: "",
+            titleTextStyle = enumOrDefault(sp.getString("${prefix}titleTextStyle", null), def.titleTextStyle),
+            subTextStyle = enumOrDefault(sp.getString("${prefix}subTextStyle", null), def.subTextStyle),
             titleSizeSp = sp.getFloat("${prefix}titleSizeSp", def.titleSizeSp),
             subtitleSizeSp = sp.getFloat("${prefix}subtitleSizeSp", def.subtitleSizeSp),
             metaSizeSp = sp.getFloat("${prefix}metaSizeSp", def.metaSizeSp),
@@ -157,6 +170,8 @@ object WidgetPreferences {
             bgCornerDp = sp.getFloat("${prefix}bgCornerDp", def.bgCornerDp),
             bgOpacity = sp.getFloat("${prefix}bgOpacity", def.bgOpacity),
             aaAlpha = sp.getFloat("${prefix}aaAlpha", def.aaAlpha),
+            scrimColorHex = sp.getInt("${prefix}scrimColorHex", def.scrimColorHex),
+            scrimOpacity = sp.getFloat("${prefix}scrimOpacity", def.scrimOpacity),
             textOpacity = sp.getFloat("${prefix}textOpacity", def.textOpacity),
             shadowAlpha = sp.getFloat("${prefix}shadowAlpha", def.shadowAlpha),
             bgColorHex = sp.getInt("${prefix}bgColorHex", def.bgColorHex),
@@ -178,7 +193,14 @@ object WidgetPreferences {
             buttonPosition = enumOrDefault(sp.getString("${prefix}buttonPosition", null), def.buttonPosition),
             buttonSizeDp = sp.getFloat("${prefix}buttonSizeDp", def.buttonSizeDp),
             pressAnimStrength = enumOrDefault(sp.getString("${prefix}pressAnimStrength", null), def.pressAnimStrength),
-            trackNumberStyle = enumOrDefault(sp.getString("${prefix}trackNumberStyle", null), def.trackNumberStyle)
+            trackNumberStyle = enumOrDefault(sp.getString("${prefix}trackNumberStyle", null), def.trackNumberStyle),
+            trackNumberPosition = enumOrDefault(sp.getString("${prefix}trackNumberPosition", null), def.trackNumberPosition),
+            trackBadgeBgEnabled = sp.getBoolean("${prefix}trackBadgeBgEnabled", def.trackBadgeBgEnabled),
+            trackBadgeBgColorHex = sp.getInt("${prefix}trackBadgeBgColorHex", def.trackBadgeBgColorHex),
+            trackBadgeBgOpacity = sp.getFloat("${prefix}trackBadgeBgOpacity", def.trackBadgeBgOpacity),
+            trackBadgeCornerDp = sp.getFloat("${prefix}trackBadgeCornerDp", def.trackBadgeCornerDp),
+            trackBadgePadHdp = sp.getFloat("${prefix}trackBadgePadHdp", def.trackBadgePadHdp),
+            trackBadgePadVdp = sp.getFloat("${prefix}trackBadgePadVdp", def.trackBadgePadVdp)
         )
     }
 

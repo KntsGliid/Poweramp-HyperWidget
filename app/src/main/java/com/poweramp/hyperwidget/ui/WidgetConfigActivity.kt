@@ -105,7 +105,7 @@ fun WidgetConfigScreen(
     val context = LocalContext.current
     var config by remember { mutableStateOf(initialConfig) }
     var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("模板/导入", "位置布局", "字体大小", "透明配色", "按钮动画", "元数据")
+    val tabs = listOf("模板/导入", "位置布局", "字体样式", "透明遮罩", "按钮位置", "音轨与元素")
 
     val sampleTrack = remember {
         val loaded = WidgetPreferences.loadTrack(context)
@@ -120,7 +120,7 @@ fun WidgetConfigScreen(
     }
     val albumArt = remember { WidgetPreferences.loadAlbumArt(context) }
 
-    val previewHeightDp = if (config.layoutMode == WidgetLayoutMode.BACKDROP) 172 else 135
+    val previewHeightDp = if (config.layoutMode == WidgetLayoutMode.BACKDROP) 172 else 142
     val renderedPreview = remember(config, sampleTrack, albumArt, previewHeightDp) {
         WidgetRenderer.render(context, sampleTrack, albumArt, config, 310, previewHeightDp)
     }
@@ -148,7 +148,7 @@ fun WidgetConfigScreen(
             TopAppBar(
                 title = {
                     Text(
-                        if (appWidgetId > 0) "自定义小组件 #$appWidgetId" else "自定义小组件样式",
+                        if (appWidgetId > 0) "自定义小组件 #$appWidgetId" else "自定义小组件 v0.1.2",
                         fontWeight = FontWeight.SemiBold
                     )
                 },
@@ -170,11 +170,10 @@ fun WidgetConfigScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            // 实时预览区（支持直接点击预览控制按钮测试缩放动画）
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height((previewHeightDp + 32).dp)
+                    .height((previewHeightDp + 30).dp)
                     .padding(horizontal = 16.dp, vertical = 6.dp)
                     .clip(RoundedCornerShape(22.dp))
                     .background(
@@ -202,12 +201,22 @@ fun WidgetConfigScreen(
                         contentScale = ContentScale.FillBounds
                     )
                     if (config.showControls) {
+                        val boxAlign = when (config.buttonPosition) {
+                            ButtonPosition.BOTTOM_START -> Alignment.BottomStart
+                            ButtonPosition.BOTTOM_CENTER -> Alignment.BottomCenter
+                            ButtonPosition.BOTTOM_END -> Alignment.BottomEnd
+                            ButtonPosition.TOP_START -> Alignment.TopStart
+                            ButtonPosition.TOP_END -> Alignment.TopEnd
+                            ButtonPosition.CENTER_END -> Alignment.CenterEnd
+                        }
                         Row(
                             modifier = Modifier
-                                .align(Alignment.BottomEnd)
+                                .align(boxAlign)
                                 .padding(
-                                    horizontal = config.paddingDp.dp,
-                                    vertical = config.paddingBottomDp.dp
+                                    start = config.paddingDp.dp,
+                                    end = config.paddingDp.dp,
+                                    top = config.paddingVerDp.dp,
+                                    bottom = config.paddingBottomDp.dp
                                 ),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -255,10 +264,7 @@ fun WidgetConfigScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 when (selectedTab) {
-                    0 -> PresetsAndJsonTab(
-                        config = config,
-                        onApplyConfig = { config = it }
-                    )
+                    0 -> PresetsAndJsonTab(config) { config = it }
                     1 -> PositionAndLayoutTab(config) { config = it }
                     2 -> FontAndSizeTab(
                         config = config,
@@ -476,6 +482,28 @@ private fun FontAndSizeTab(
         }
     }
 
+    SectionLabel("歌曲名称字形（粗体 / 斜体）")
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextStyleOption.entries.forEach { style ->
+            FilterChip(
+                selected = config.titleTextStyle == style,
+                onClick = { onUpdate(config.copy(titleTextStyle = style)) },
+                label = { Text(style.label) }
+            )
+        }
+    }
+
+    SectionLabel("副标题与音轨字形（粗体 / 斜体）")
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextStyleOption.entries.forEach { style ->
+            FilterChip(
+                selected = config.subTextStyle == style,
+                onClick = { onUpdate(config.copy(subTextStyle = style)) },
+                label = { Text(style.label) }
+            )
+        }
+    }
+
     SliderRow("歌曲名大小", config.titleSizeSp, 12f..28f, "${config.titleSizeSp.roundToInt()} sp") {
         onUpdate(config.copy(titleSizeSp = it))
     }
@@ -496,11 +524,24 @@ private fun AppearanceTab(config: WidgetConfig, onUpdate: (WidgetConfig) -> Unit
         SliderRow("专辑铺底透明度 (aa_alpha)", config.aaAlpha, 0.1f..1f, "${(config.aaAlpha * 100).roundToInt()}%") {
             onUpdate(config.copy(aaAlpha = it))
         }
+        SliderRow("专辑底色遮罩强度（0% 关闭遮罩）", config.scrimOpacity, 0f..1f, "${(config.scrimOpacity * 100).roundToInt()}%") {
+            onUpdate(config.copy(scrimOpacity = it))
+        }
+        SectionLabel("专辑底色遮罩颜色")
+        val scrimSwatches = listOf(0x000000, 0x102A43, 0x2B1B2E, 0x162923, 0x3D2314, 0xFFFFFF)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            scrimSwatches.forEach { hex ->
+                ColorDot(hex = hex, selected = config.scrimColorHex == hex) {
+                    onUpdate(config.copy(scrimColorHex = hex))
+                }
+            }
+        }
     }
+
     SliderRow("背景底色透明度", config.bgOpacity, 0f..1f, "${(config.bgOpacity * 100).roundToInt()}%") {
         onUpdate(config.copy(bgOpacity = it))
     }
-    SliderRow("文字透明度", config.textOpacity, 0.2f..1f, "${(config.textOpacity * 100).roundToInt()}%") {
+    SliderRow("文字透明度（最小 0%）", config.textOpacity, 0f..1f, "${(config.textOpacity * 100).roundToInt()}%") {
         onUpdate(config.copy(textOpacity = it))
     }
     SliderRow("文字阴影强度", config.shadowAlpha, 0f..1f, "${(config.shadowAlpha * 100).roundToInt()}%") {
@@ -556,6 +597,20 @@ private fun ControlsAndAnimTab(config: WidgetConfig, onUpdate: (WidgetConfig) ->
     if (config.showControls) {
         SwitchRow("显示上一曲 / 下一曲", config.showPrevNext) { onUpdate(config.copy(showPrevNext = it)) }
 
+        SectionLabel("播放控制栏位置")
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            ButtonPosition.entries.forEach { pos ->
+                FilterChip(
+                    selected = config.buttonPosition == pos,
+                    onClick = { onUpdate(config.copy(buttonPosition = pos)) },
+                    label = { Text(pos.label) }
+                )
+            }
+        }
+
         SectionLabel("按钮底色形状")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ButtonShapeStyle.entries.forEach { style ->
@@ -567,7 +622,7 @@ private fun ControlsAndAnimTab(config: WidgetConfig, onUpdate: (WidgetConfig) ->
             }
         }
 
-        SectionLabel("按下缩放动画强度（可点击上方预览测试）")
+        SectionLabel("按下缩放动画强度（点击上方预览可测试）")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PressAnimStrength.entries.forEach { anim ->
                 FilterChip(
@@ -622,6 +677,48 @@ private fun MetadataTab(config: WidgetConfig, onUpdate: (WidgetConfig) -> Unit) 
                     onClick = { onUpdate(config.copy(trackNumberStyle = style)) },
                     label = { Text(style.label) }
                 )
+            }
+        }
+
+        SectionLabel("音轨号位置")
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            TrackNumberPosition.entries.forEach { pos ->
+                FilterChip(
+                    selected = config.trackNumberPosition == pos,
+                    onClick = { onUpdate(config.copy(trackNumberPosition = pos)) },
+                    label = { Text(pos.label) }
+                )
+            }
+        }
+
+        SwitchRow("开启音轨号叠底背景", config.trackBadgeBgEnabled) {
+            onUpdate(config.copy(trackBadgeBgEnabled = it))
+        }
+
+        if (config.trackBadgeBgEnabled) {
+            SectionLabel("音轨号叠底背景颜色")
+            val badgeColors = listOf(0x000000, 0xFFFFFF, 0xFF6D3B, 0x102A43, 0x2B1B2E, 0x162923)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                badgeColors.forEach { hex ->
+                    ColorDot(hex = hex, selected = config.trackBadgeBgColorHex == hex) {
+                        onUpdate(config.copy(trackBadgeBgColorHex = hex))
+                    }
+                }
+            }
+            SliderRow("叠底背景透明度", config.trackBadgeBgOpacity, 0f..1f, "${(config.trackBadgeBgOpacity * 100).roundToInt()}%") {
+                onUpdate(config.copy(trackBadgeBgOpacity = it))
+            }
+            SliderRow("叠底背景圆角", config.trackBadgeCornerDp, 0f..20f, "${config.trackBadgeCornerDp.roundToInt()} dp") {
+                onUpdate(config.copy(trackBadgeCornerDp = it))
+            }
+            SliderRow("叠底水平大小 (左右边距)", config.trackBadgePadHdp, 2f..16f, "${config.trackBadgePadHdp.roundToInt()} dp") {
+                onUpdate(config.copy(trackBadgePadHdp = it))
+            }
+            SliderRow("叠底垂直大小 (上下边距)", config.trackBadgePadVdp, 1f..10f, "${config.trackBadgePadVdp.roundToInt()} dp") {
+                onUpdate(config.copy(trackBadgePadVdp = it))
             }
         }
     }

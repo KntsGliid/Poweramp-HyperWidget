@@ -57,7 +57,6 @@ object PowerampJsonConfig {
         val cornerRadius = json.optDouble("corner_radius", 16.0).toFloat().coerceIn(0f, 32f)
         val aaCornerRadius = json.optDouble("aa_corner_radius", 5.0).toFloat().coerceIn(0f, 32f)
 
-        // flags bits: 0x1 title, 0x2 artist/album, 0x4 cover, 0x8 controls, etc.
         val showControls = (flags and 0x008) != 0 || flags == 0xcce
         val showArtist = (flags and 0x002) != 0 || flags == 0xcce
         val showAlbum = (flags and 0x004) != 0 || flags == 0xcce
@@ -78,7 +77,7 @@ object PowerampJsonConfig {
             bgColorHex = bgParsed.first,
             bgOpacity = bgParsed.second,
             textColorHex = textParsed.first,
-            textOpacity = textParsed.second.coerceAtLeast(0.2f),
+            textOpacity = textParsed.second.coerceIn(0f, 1f),
             iconsColorHex = iconsParsed.first,
             buttonColorHex = btnParsed.first,
             buttonOpacity = btnParsed.second,

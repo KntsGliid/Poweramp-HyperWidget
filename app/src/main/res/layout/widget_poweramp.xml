@@ -27,13 +27,12 @@
             android:scaleType="fitXY" />
     </FrameLayout>
 
-    <!-- 播放控制按钮栏（支持上一曲 / 播放暂停 / 下一曲与按下缩放反馈） -->
+    <!-- 播放控制按钮栏：match_parent + setGravity 实现全方向位置自由调整 -->
     <LinearLayout
         android:id="@+id/widget_controls_container"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom|end"
-        android:gravity="center_vertical"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="bottom|end"
         android:orientation="horizontal"
         android:padding="12dp">
 

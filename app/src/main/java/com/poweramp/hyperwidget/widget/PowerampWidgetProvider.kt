@@ -94,7 +94,6 @@ object WidgetUpdater {
             setImageViewBitmap(R.id.widget_bg_image, bitmaps.backgroundBitmap)
             setImageViewBitmap(R.id.widget_content_image, bitmaps.contentBitmap)
 
-            // 点击卡片主体直达 Poweramp 正在播放界面
             val launchIntent = Intent(context, LaunchPowerampActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
@@ -106,7 +105,6 @@ object WidgetUpdater {
             )
             setOnClickPendingIntent(R.id.widget_content_container, launchPi)
 
-            // 播放控制栏配置（纯几何矢量图标 + 可自定义底色/颜色/位置/按下缩放）
             setViewVisibility(
                 R.id.widget_controls_container,
                 if (config.showControls) View.VISIBLE else View.GONE
@@ -146,15 +144,19 @@ object WidgetUpdater {
 
                 val density = context.resources.displayMetrics.density
                 val padPx = (config.paddingDp * density).toInt().coerceIn(8, 72)
+                val padTopPx = (config.paddingVerDp * density).toInt().coerceIn(8, 72)
                 val padBottomPx = (config.paddingBottomDp * density).toInt().coerceIn(8, 72)
+
                 val gravity = when (config.buttonPosition) {
                     ButtonPosition.BOTTOM_START -> Gravity.BOTTOM or Gravity.START
                     ButtonPosition.BOTTOM_CENTER -> Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
                     ButtonPosition.BOTTOM_END -> Gravity.BOTTOM or Gravity.END
+                    ButtonPosition.TOP_START -> Gravity.TOP or Gravity.START
+                    ButtonPosition.TOP_END -> Gravity.TOP or Gravity.END
+                    ButtonPosition.CENTER_END -> Gravity.CENTER_VERTICAL or Gravity.END
                 }
-                setInt(R.id.widget_controls_container, "setGravity", Gravity.CENTER_VERTICAL)
-                setViewPadding(R.id.widget_controls_container, padPx, 0, padPx, padBottomPx)
-                // RemoteViews 不支持直接 setLayoutGravity，保留 FrameLayout bottom|end 并通过 padding/align 控制
+                setInt(R.id.widget_controls_container, "setGravity", gravity)
+                setViewPadding(R.id.widget_controls_container, padPx, padTopPx, padPx, padBottomPx)
 
                 setOnClickPendingIntent(
                     R.id.btn_prev,

@@ -86,24 +86,18 @@ object WidgetRenderer {
                 }
                 canvas.drawRoundRect(rect, cornerPx, cornerPx, paint)
 
-                // Poweramp Album 风格双段渐暗遮罩，确保白色文字在亮色封面上依然清晰
-                val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    shader = LinearGradient(
-                        0f, 0f, 0f, heightPx.toFloat(),
-                        intArrayOf(
-                            Color.argb((aaAlphaInt * 0.52f).roundToInt(), 10, 12, 16),
-                            Color.argb((aaAlphaInt * 0.18f).roundToInt(), 10, 12, 16),
-                            Color.argb((aaAlphaInt * 0.62f).roundToInt(), 10, 12, 16)
-                        ),
-                        floatArrayOf(0f, 0.45f, 1f),
-                        Shader.TileMode.CLAMP
-                    )
+                // 自定义专辑底色（遮罩）：scrimOpacity 为 0 时完全不绘制遮罩，保持原始亮丽封面
+                val scrimAlpha = (config.scrimOpacity.coerceIn(0f, 1f) * 255).roundToInt()
+                if (scrimAlpha > 0) {
+                    val sRgb = config.scrimColorHex and 0x00FFFFFF
+                    val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.argb(scrimAlpha, Color.red(sRgb), Color.green(sRgb), Color.blue(sRgb))
+                    }
+                    canvas.drawRoundRect(rect, cornerPx, cornerPx, scrimPaint)
                 }
-                canvas.drawRoundRect(rect, cornerPx, cornerPx, scrimPaint)
             } else if (bgAlpha == 0) {
-                // 无封面时给出优雅半透明暗底占位
                 val fallbackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = Color.argb(175, 22, 24, 32)
+                    color = Color.argb(165, 22, 24, 32)
                 }
                 canvas.drawRoundRect(rect, cornerPx, cornerPx, fallbackPaint)
             }
@@ -145,27 +139,39 @@ object WidgetRenderer {
         val bmp = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
 
-        val typeface = loadTypeface(context, config)
-        val textAlpha = (config.textOpacity.coerceIn(0.15f, 1f) * 255).roundToInt()
+        val baseTypeface = loadTypeface(context, config)
+        val titleTypeface = Typeface.create(baseTypeface, config.titleTextStyle.typefaceStyle)
+        val subTypeface = Typeface.create(baseTypeface, config.subTextStyle.typefaceStyle)
+
+        val textAlpha = (config.textOpacity.coerceIn(0f, 1f) * 255).roundToInt()
         val shadowAlphaInt = (config.shadowAlpha.coerceIn(0f, 1f) * 255).roundToInt()
         val baseTextColor = config.textColorHex and 0x00FFFFFF
         val primaryTextColor = Color.argb(textAlpha, Color.red(baseTextColor), Color.green(baseTextColor), Color.blue(baseTextColor))
-        val secondaryTextColor = Color.argb((textAlpha * 0.80f).roundToInt(), Color.red(baseTextColor), Color.green(baseTextColor), Color.blue(baseTextColor))
+        val secondaryTextColor = Color.argb((textAlpha * 0.82f).roundToInt(), Color.red(baseTextColor), Color.green(baseTextColor), Color.blue(baseTextColor))
         val accentRgb = config.accentColorHex and 0x00FFFFFF
         val accentColor = Color.argb(textAlpha, Color.red(accentRgb), Color.green(accentRgb), Color.blue(accentRgb))
 
         val padH = config.paddingDp * scale
         val padTop = config.paddingVerDp * scale
-        val controlsReserve = if (config.showControls) (config.buttonSizeDp + 18f) * scale else config.paddingBottomDp * scale
+        val controlsAtBottom = config.showControls && (
+            config.buttonPosition == ButtonPosition.BOTTOM_START ||
+                config.buttonPosition == ButtonPosition.BOTTOM_CENTER ||
+                config.buttonPosition == ButtonPosition.BOTTOM_END
+            )
+        val controlsReserve = if (controlsAtBottom) (config.buttonSizeDp + 14f) * scale else config.paddingBottomDp * scale
         val padBottom = maxOf(config.paddingBottomDp * scale, controlsReserve)
 
         val offsetX = config.offsetXdp * scale
         val offsetY = config.offsetYdp * scale
 
-        val contentLeft = (padH + offsetX).coerceIn(4f, widthPx * 0.45f)
-        val contentRight = (widthPx - padH + offsetX).coerceIn(contentLeft + 60f, widthPx - 4f)
-        val contentTop = (padTop + offsetY).coerceIn(4f, heightPx * 0.45f)
-        val contentBottom = (heightPx - padBottom + offsetY).coerceIn(contentTop + 36f, heightPx - 4f)
+        val contentLeft = (padH + offsetX).coerceIn(4f, maxOf(4f, widthPx * 0.45f))
+        val minRight = minOf(widthPx - 4f, contentLeft + 60f)
+        val contentRight = (widthPx - padH + offsetX).coerceIn(minRight, maxOf(minRight, widthPx - 4f))
+
+        val contentTop = (padTop + offsetY).coerceIn(4f, maxOf(4f, heightPx * 0.40f))
+        val minBottom = minOf(heightPx - 4f, contentTop + 36f)
+        val contentBottom = (heightPx - padBottom + offsetY).coerceIn(minBottom, maxOf(minBottom, heightPx - 4f))
+
         val availW = (contentRight - contentLeft).coerceAtLeast(40f)
         val availH = (contentBottom - contentTop).coerceAtLeast(36f)
 
@@ -174,10 +180,12 @@ object WidgetRenderer {
             config.layoutMode != WidgetLayoutMode.BACKDROP
 
         val gapPx = 12f * scale
-        val maxCoverByHeight = if (config.layoutMode == WidgetLayoutMode.TOP_COVER) availH * 0.48f else availH
+        val maxCoverByHeight = if (config.layoutMode == WidgetLayoutMode.TOP_COVER) availH * 0.50f else availH
         val maxCoverByWidth = if (config.layoutMode == WidgetLayoutMode.TOP_COVER) availW else availW * 0.44f
+        val maxCover = minOf(maxCoverByHeight, maxCoverByWidth).coerceAtLeast(16f * scale)
+        val minCover = minOf(28f * scale, maxCover)
         val coverSizePx = if (showCoverNow) {
-            (config.coverSizeDp * scale).coerceIn(32f * scale, minOf(maxCoverByHeight, maxCoverByWidth))
+            (config.coverSizeDp * scale).coerceIn(minCover, maxCover)
         } else 0f
 
         var textAreaLeft = contentLeft
@@ -190,45 +198,48 @@ object WidgetRenderer {
             val coverY: Float
             when (config.layoutMode) {
                 WidgetLayoutMode.RIGHT_COVER -> {
-                    coverX = contentRight - coverSizePx
+                    coverX = (contentRight - coverSizePx).coerceAtLeast(contentLeft)
                     coverY = when (config.verticalAlign) {
                         VerticalAlign.TOP -> contentTop
-                        VerticalAlign.CENTER -> contentTop + (availH - coverSizePx) / 2f
-                        VerticalAlign.BOTTOM -> contentBottom - coverSizePx
+                        VerticalAlign.CENTER -> contentTop + ((availH - coverSizePx) / 2f).coerceAtLeast(0f)
+                        VerticalAlign.BOTTOM -> (contentBottom - coverSizePx).coerceAtLeast(contentTop)
                     }
                     textAreaWidth = (availW - coverSizePx - gapPx).coerceAtLeast(40f)
                 }
                 WidgetLayoutMode.TOP_COVER -> {
                     coverX = when (config.horizontalAlign) {
                         HorizontalAlign.START -> contentLeft
-                        HorizontalAlign.CENTER -> contentLeft + (availW - coverSizePx) / 2f
-                        HorizontalAlign.END -> contentRight - coverSizePx
+                        HorizontalAlign.CENTER -> contentLeft + ((availW - coverSizePx) / 2f).coerceAtLeast(0f)
+                        HorizontalAlign.END -> (contentRight - coverSizePx).coerceAtLeast(contentLeft)
                     }
                     coverY = contentTop
-                    textAreaTop = contentTop + coverSizePx + (8f * scale)
-                    textAreaHeight = (contentBottom - textAreaTop).coerceAtLeast(24f)
+                    textAreaTop = (contentTop + coverSizePx + (6f * scale)).coerceAtMost(contentBottom - 20f)
+                    textAreaHeight = (contentBottom - textAreaTop).coerceAtLeast(20f)
                 }
                 else -> {
                     coverX = contentLeft
                     coverY = when (config.verticalAlign) {
                         VerticalAlign.TOP -> contentTop
-                        VerticalAlign.CENTER -> contentTop + (availH - coverSizePx) / 2f
-                        VerticalAlign.BOTTOM -> contentBottom - coverSizePx
+                        VerticalAlign.CENTER -> contentTop + ((availH - coverSizePx) / 2f).coerceAtLeast(0f)
+                        VerticalAlign.BOTTOM -> (contentBottom - coverSizePx).coerceAtLeast(contentTop)
                     }
-                    textAreaLeft = contentLeft + coverSizePx + gapPx
+                    textAreaLeft = (contentLeft + coverSizePx + gapPx).coerceAtMost(contentRight - 40f)
                     textAreaWidth = (availW - coverSizePx - gapPx).coerceAtLeast(40f)
                 }
             }
             drawAlbumCover(canvas, albumArt, coverX, coverY, coverSizePx, config.coverCornerDp * scale, accentColor)
         }
 
-        val songTitle = if (track.hasData) track.title.ifBlank { "未知歌曲" } else "等待 Poweramp 播放"
         val trackNumStr = if (config.showTrackNumber) track.formattedTrackNumber(config.trackNumberStyle) else ""
         val playBadge = if (config.showPlayState && track.hasData) {
             if (track.isPlaying) "PLAYING" else "PAUSED"
         } else ""
 
-        val topMetaLine = listOf(trackNumStr, playBadge).filter { it.isNotBlank() }.joinToString("  /  ")
+        val baseTitle = if (track.hasData) track.title.ifBlank { "未知歌曲" } else "等待 Poweramp 播放"
+        val songTitle = if (config.trackNumberPosition == TrackNumberPosition.INLINE_TITLE && trackNumStr.isNotBlank()) {
+            "$trackNumStr  $baseTitle"
+        } else baseTitle
+
         val artistLine = if (config.showArtist) track.artist else ""
         val albumLine = if (config.showAlbum) track.album else ""
         val subInfoLine = when {
@@ -244,34 +255,57 @@ object WidgetRenderer {
 
         val shadowColor = Color.argb(shadowAlphaInt, 0, 0, 0)
         val metaPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            this.typeface = typeface
+            this.typeface = subTypeface
             textSize = config.metaSizeSp * scale
             color = accentColor
-            if (shadowAlphaInt > 0) setShadowLayer(2.5f * scale, 0f, 1f * scale, shadowColor)
+            if (shadowAlphaInt > 0 && textAlpha > 0) setShadowLayer(2.5f * scale, 0f, 1f * scale, shadowColor)
         }
         val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            this.typeface = Typeface.create(typeface, Typeface.BOLD)
+            this.typeface = titleTypeface
             textSize = config.titleSizeSp * scale
             color = primaryTextColor
-            if (shadowAlphaInt > 0) setShadowLayer(3f * scale, 0f, 1.2f * scale, shadowColor)
+            if (shadowAlphaInt > 0 && textAlpha > 0) setShadowLayer(3f * scale, 0f, 1.2f * scale, shadowColor)
         }
         val subPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            this.typeface = typeface
+            this.typeface = subTypeface
             textSize = config.subtitleSizeSp * scale
             color = secondaryTextColor
-            if (shadowAlphaInt > 0) setShadowLayer(2f * scale, 0f, 1f * scale, shadowColor)
+            if (shadowAlphaInt > 0 && textAlpha > 0) setShadowLayer(2f * scale, 0f, 1f * scale, shadowColor)
         }
 
         val textWidthInt = textAreaWidth.roundToInt().coerceAtLeast(20)
-        val metaLayout = if (topMetaLine.isNotBlank()) buildLayout(topMetaLine, metaPaint, textWidthInt, alignment, 1) else null
-        val titleLayout = if (config.showTitle) buildLayout(songTitle, titlePaint, textWidthInt, alignment, 2) else null
-        val subLayout = if (subInfoLine.isNotBlank()) buildLayout(subInfoLine, subPaint, textWidthInt, alignment, 2) else null
+        val isTrackInFlow = config.trackNumberPosition == TrackNumberPosition.ABOVE_TITLE ||
+            config.trackNumberPosition == TrackNumberPosition.BELOW_SUBTITLE
+
+        val showTrackInTopMeta = config.trackNumberPosition == TrackNumberPosition.ABOVE_TITLE && trackNumStr.isNotBlank()
+        val topMetaText = when {
+            showTrackInTopMeta && !config.trackBadgeBgEnabled && playBadge.isNotBlank() -> "$trackNumStr  /  $playBadge"
+            !showTrackInTopMeta && playBadge.isNotBlank() -> playBadge
+            else -> ""
+        }
+
+        val topMetaLayout = if (topMetaText.isNotBlank()) buildLayout(topMetaText, metaPaint, textWidthInt, alignment, 1) else null
+        val titleLayout = if (config.showTitle && textAlpha > 0) buildLayout(songTitle, titlePaint, textWidthInt, alignment, 2) else null
+        val subLayout = if (subInfoLine.isNotBlank() && textAlpha > 0) buildLayout(subInfoLine, subPaint, textWidthInt, alignment, 2) else null
+
+        val trackBadgeH = if (isTrackInFlow && trackNumStr.isNotBlank() && (config.trackBadgeBgEnabled || config.trackNumberPosition == TrackNumberPosition.BELOW_SUBTITLE || playBadge.isBlank())) {
+            measureBadgeHeight(metaPaint, config, scale)
+        } else 0f
 
         val gapSmall = 3f * scale
         var totalTextH = 0f
-        if (metaLayout != null) totalTextH += metaLayout.height + gapSmall
+        if (config.trackNumberPosition == TrackNumberPosition.ABOVE_TITLE && trackBadgeH > 0f && config.trackBadgeBgEnabled) {
+            totalTextH += trackBadgeH + gapSmall
+        } else if (topMetaLayout != null) {
+            totalTextH += topMetaLayout.height + gapSmall
+        } else if (config.trackNumberPosition == TrackNumberPosition.ABOVE_TITLE && trackBadgeH > 0f) {
+            totalTextH += trackBadgeH + gapSmall
+        }
         if (titleLayout != null) totalTextH += titleLayout.height + gapSmall
-        if (subLayout != null) totalTextH += subLayout.height
+        if (subLayout != null) totalTextH += subLayout.height + gapSmall
+        if (config.trackNumberPosition == TrackNumberPosition.BELOW_SUBTITLE && trackBadgeH > 0f) {
+            totalTextH += trackBadgeH
+        }
 
         var cursorY = when (config.verticalAlign) {
             VerticalAlign.TOP -> textAreaTop
@@ -282,13 +316,22 @@ object WidgetRenderer {
         canvas.save()
         canvas.clipRect(textAreaLeft, textAreaTop, textAreaLeft + textAreaWidth, textAreaTop + textAreaHeight)
 
-        metaLayout?.let {
+        if (config.trackNumberPosition == TrackNumberPosition.ABOVE_TITLE && trackNumStr.isNotBlank() && config.trackBadgeBgEnabled) {
+            val badgeX = computeAlignedBadgeX(textAreaLeft, textAreaWidth, trackNumStr, metaPaint, config, scale)
+            drawTrackBadge(canvas, trackNumStr, badgeX, cursorY, metaPaint, config, scale)
+            cursorY += trackBadgeH + gapSmall
+        } else if (topMetaLayout != null) {
             canvas.save()
             canvas.translate(textAreaLeft, cursorY)
-            it.draw(canvas)
+            topMetaLayout.draw(canvas)
             canvas.restore()
-            cursorY += it.height + gapSmall
+            cursorY += topMetaLayout.height + gapSmall
+        } else if (config.trackNumberPosition == TrackNumberPosition.ABOVE_TITLE && trackNumStr.isNotBlank()) {
+            val badgeX = computeAlignedBadgeX(textAreaLeft, textAreaWidth, trackNumStr, metaPaint, config, scale)
+            drawTrackBadge(canvas, trackNumStr, badgeX, cursorY, metaPaint, config, scale)
+            cursorY += trackBadgeH + gapSmall
         }
+
         titleLayout?.let {
             canvas.save()
             canvas.translate(textAreaLeft, cursorY)
@@ -296,15 +339,95 @@ object WidgetRenderer {
             canvas.restore()
             cursorY += it.height + gapSmall
         }
+
         subLayout?.let {
             canvas.save()
             canvas.translate(textAreaLeft, cursorY)
             it.draw(canvas)
             canvas.restore()
+            cursorY += it.height + gapSmall
+        }
+
+        if (config.trackNumberPosition == TrackNumberPosition.BELOW_SUBTITLE && trackNumStr.isNotBlank()) {
+            val badgeX = computeAlignedBadgeX(textAreaLeft, textAreaWidth, trackNumStr, metaPaint, config, scale)
+            drawTrackBadge(canvas, trackNumStr, badgeX, cursorY, metaPaint, config, scale)
         }
 
         canvas.restore()
+
+        // 角落固定位置的音轨号（TOP_LEFT / TOP_RIGHT / BOTTOM_LEFT）
+        if (trackNumStr.isNotBlank()) {
+            val badgeW = measureBadgeWidth(trackNumStr, metaPaint, config, scale)
+            val badgeH = measureBadgeHeight(metaPaint, config, scale)
+            val cornerMarginH = config.paddingDp * scale
+            val cornerMarginTop = config.paddingVerDp * scale
+            val cornerMarginBottom = config.paddingBottomDp * scale
+            when (config.trackNumberPosition) {
+                TrackNumberPosition.TOP_LEFT -> drawTrackBadge(canvas, trackNumStr, cornerMarginH, cornerMarginTop, metaPaint, config, scale)
+                TrackNumberPosition.TOP_RIGHT -> drawTrackBadge(canvas, trackNumStr, (widthPx - cornerMarginH - badgeW).coerceAtLeast(4f), cornerMarginTop, metaPaint, config, scale)
+                TrackNumberPosition.BOTTOM_LEFT -> drawTrackBadge(canvas, trackNumStr, cornerMarginH, (heightPx - cornerMarginBottom - badgeH).coerceAtLeast(4f), metaPaint, config, scale)
+                else -> Unit
+            }
+        }
+
         return bmp
+    }
+
+    private fun measureBadgeWidth(text: String, paint: TextPaint, config: WidgetConfig, scale: Float): Float {
+        val padH = if (config.trackBadgeBgEnabled) config.trackBadgePadHdp * scale else 0f
+        return paint.measureText(text) + padH * 2f
+    }
+
+    private fun measureBadgeHeight(paint: TextPaint, config: WidgetConfig, scale: Float): Float {
+        val fm = paint.fontMetrics
+        val textH = fm.descent - fm.ascent
+        val padV = if (config.trackBadgeBgEnabled) config.trackBadgePadVdp * scale else 0f
+        return textH + padV * 2f
+    }
+
+    private fun computeAlignedBadgeX(
+        areaLeft: Float,
+        areaWidth: Float,
+        text: String,
+        paint: TextPaint,
+        config: WidgetConfig,
+        scale: Float
+    ): Float {
+        val w = measureBadgeWidth(text, paint, config, scale)
+        return when (config.horizontalAlign) {
+            HorizontalAlign.START -> areaLeft
+            HorizontalAlign.CENTER -> areaLeft + ((areaWidth - w) / 2f).coerceAtLeast(0f)
+            HorizontalAlign.END -> (areaLeft + areaWidth - w).coerceAtLeast(areaLeft)
+        }
+    }
+
+    private fun drawTrackBadge(
+        canvas: Canvas,
+        text: String,
+        x: Float,
+        y: Float,
+        paint: TextPaint,
+        config: WidgetConfig,
+        scale: Float
+    ) {
+        val w = measureBadgeWidth(text, paint, config, scale)
+        val h = measureBadgeHeight(paint, config, scale)
+        val padH = if (config.trackBadgeBgEnabled) config.trackBadgePadHdp * scale else 0f
+        val padV = if (config.trackBadgeBgEnabled) config.trackBadgePadVdp * scale else 0f
+
+        if (config.trackBadgeBgEnabled) {
+            val alpha = (config.trackBadgeBgOpacity.coerceIn(0f, 1f) * 255).roundToInt()
+            if (alpha > 0) {
+                val rgb = config.trackBadgeBgColorHex and 0xFFFFFF
+                val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.argb(alpha, Color.red(rgb), Color.green(rgb), Color.blue(rgb))
+                }
+                val radius = config.trackBadgeCornerDp * scale
+                canvas.drawRoundRect(RectF(x, y, x + w, y + h), radius, radius, bgPaint)
+            }
+        }
+        val baseline = y + padV - paint.fontMetrics.ascent
+        canvas.drawText(text, x + padH, baseline, paint)
     }
 
     private fun buildLayout(
@@ -346,7 +469,6 @@ object WidgetRenderer {
             }
             canvas.drawRoundRect(rect, radius, radius, bgPaint)
 
-            // 纯净黑白/强调色几何黑胶唱片占位图形（无 emoji）
             val cx = x + size / 2f
             val cy = y + size / 2f
             val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
