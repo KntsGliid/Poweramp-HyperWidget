@@ -126,7 +126,16 @@ data class WidgetConfig(
     val trackBadgeBgOpacity: Float = 0.55f,
     val trackBadgeCornerDp: Float = 6f,
     val trackBadgePadHdp: Float = 6f,
-    val trackBadgePadVdp: Float = 2f
+    val trackBadgePadVdp: Float = 2f,
+    // 音轨号独立文字样式与颜色
+    val trackFollowMainFont: Boolean = true,
+    val trackFontFamily: FontFamilyOption = FontFamilyOption.MONO,
+    val trackCustomFontPath: String = "",
+    val trackCustomFontName: String = "",
+    val trackTextStyle: TextStyleOption = TextStyleOption.BOLD,
+    val trackTextColorHex: Int = 0xFF6D3B,
+    val trackTextOpacity: Float = 1.0f,
+    val trackShadowAlpha: Float = 0.35f
 )
 
 object WidgetPresets {
@@ -234,6 +243,7 @@ object WidgetPresets {
                 bgColorHex = 0x1E1B18,
                 textColorHex = 0xF5E6CA,
                 accentColorHex = 0xFFD166,
+                trackTextColorHex = 0xFFD166,
                 iconsColorHex = 0xF5E6CA,
                 buttonColorHex = 0x332D26,
                 buttonOpacity = 0.80f,

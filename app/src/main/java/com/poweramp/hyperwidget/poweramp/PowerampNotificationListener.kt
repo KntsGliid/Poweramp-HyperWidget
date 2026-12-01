@@ -1,25 +1,37 @@
 package com.poweramp.hyperwidget.poweramp
 
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.poweramp.hyperwidget.data.WidgetPreferences
-import com.poweramp.hyperwidget.model.PowerampTrack
 import com.poweramp.hyperwidget.widget.WidgetUpdater
 
 class PowerampNotificationListener : NotificationListenerService() {
 
     private var sessionManager: MediaSessionManager? = null
     private var activeController: MediaController? = null
+    private var dynamicReceiverRegistered = false
+
+    private val dynamicPowerampReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent?) {
+            if (intent == null) return
+            PowerampBroadcastReceiver.processIntent(context, intent)
+            WidgetUpdater.updateAllWidgets(context)
+        }
+    }
 
     private val controllerCallback = object : MediaController.Callback() {
         override fun onMetadataChanged(metadata: MediaMetadata?) {
@@ -27,7 +39,17 @@ class PowerampNotificationListener : NotificationListenerService() {
         }
 
         override fun onPlaybackStateChanged(state: PlaybackState?) {
-            activeController?.metadata?.let { applyMediaMetadata(applicationContext, it, state) }
+            val meta = activeController?.metadata
+            if (meta != null) {
+                applyMediaMetadata(applicationContext, meta, state)
+            } else if (state != null) {
+                val current = WidgetPreferences.loadTrack(applicationContext)
+                WidgetPreferences.saveTrack(
+                    applicationContext,
+                    current.copy(isPlaying = state.state == PlaybackState.STATE_PLAYING)
+                )
+                WidgetUpdater.updateAllWidgets(applicationContext)
+            }
         }
     }
 
@@ -37,6 +59,8 @@ class PowerampNotificationListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        registerDynamicPowerampReceiver()
+
         val manager = getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager ?: return
         sessionManager = manager
         val component = ComponentName(this, PowerampNotificationListener::class.java)
@@ -48,6 +72,7 @@ class PowerampNotificationListener : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
+        unregisterDynamicPowerampReceiver()
         activeController?.unregisterCallback(controllerCallback)
         activeController = null
         runCatching { sessionManager?.removeOnActiveSessionsChangedListener(sessionsListener) }
@@ -60,6 +85,31 @@ class PowerampNotificationListener : NotificationListenerService() {
                 sessionManager?.getActiveSessions(component)?.let { attachToPowerampController(it) }
             }
         }
+    }
+
+    private fun registerDynamicPowerampReceiver() {
+        if (dynamicReceiverRegistered) return
+        val filter = IntentFilter().apply {
+            addAction(PowerampConstants.ACTION_TRACK_CHANGED)
+            addAction(PowerampConstants.ACTION_STATUS_CHANGED)
+            addAction(PowerampConstants.ACTION_AA_CHANGED)
+            addAction(PowerampConstants.ACTION_PLAYING_MODE_CHANGED)
+        }
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(dynamicPowerampReceiver, filter, Context.RECEIVER_EXPORTED)
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                registerReceiver(dynamicPowerampReceiver, filter)
+            }
+            dynamicReceiverRegistered = true
+        }
+    }
+
+    private fun unregisterDynamicPowerampReceiver() {
+        if (!dynamicReceiverRegistered) return
+        runCatching { unregisterReceiver(dynamicPowerampReceiver) }
+        dynamicReceiverRegistered = false
     }
 
     private fun attachToPowerampController(controllers: List<MediaController>?) {
@@ -83,7 +133,6 @@ class PowerampNotificationListener : NotificationListenerService() {
         }
 
         fun syncNow(context: Context) {
-            // 1. Read Poweramp sticky broadcasts (works even without NotificationListener)
             listOf(
                 PowerampConstants.ACTION_TRACK_CHANGED,
                 PowerampConstants.ACTION_STATUS_CHANGED,
@@ -100,7 +149,6 @@ class PowerampNotificationListener : NotificationListenerService() {
                 }
             }
 
-            // 2. Also query active MediaSession if NotificationListener permission is granted
             if (isEnabled(context)) {
                 val manager = context.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
                 val component = ComponentName(context, PowerampNotificationListener::class.java)
@@ -140,13 +188,32 @@ class PowerampNotificationListener : NotificationListenerService() {
             )
             WidgetPreferences.saveTrack(context, updated)
 
-            val art = metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+            val inlineArt = metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
                 ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_ART)
-            if (art != null) {
-                WidgetPreferences.saveAlbumArt(context, art)
+            val resolvedArt = inlineArt ?: loadArtFromMetadataUri(context, metadata)
+            if (resolvedArt != null) {
+                WidgetPreferences.saveAlbumArt(context, resolvedArt)
             }
 
             WidgetUpdater.updateAllWidgets(context)
+        }
+
+        private fun loadArtFromMetadataUri(context: Context, metadata: MediaMetadata): Bitmap? {
+            val uriStr = metadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI)
+                ?: metadata.getString(MediaMetadata.METADATA_KEY_ART_URI)
+            val uris = buildList {
+                if (!uriStr.isNullOrBlank()) add(Uri.parse(uriStr))
+                add(Uri.parse(PowerampConstants.AA_CONTENT_URI))
+            }
+            for (uri in uris) {
+                val bmp = runCatching {
+                    context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                        BitmapFactory.decodeFileDescriptor(pfd.fileDescriptor)
+                    }
+                }.getOrNull()
+                if (bmp != null) return bmp
+            }
+            return null
         }
     }
 }

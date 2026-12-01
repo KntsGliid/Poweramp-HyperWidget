@@ -135,6 +135,14 @@ object WidgetPreferences {
             putFloat("${prefix}trackBadgeCornerDp", config.trackBadgeCornerDp)
             putFloat("${prefix}trackBadgePadHdp", config.trackBadgePadHdp)
             putFloat("${prefix}trackBadgePadVdp", config.trackBadgePadVdp)
+            putBoolean("${prefix}trackFollowMainFont", config.trackFollowMainFont)
+            putString("${prefix}trackFontFamily", config.trackFontFamily.name)
+            putString("${prefix}trackCustomFontPath", config.trackCustomFontPath)
+            putString("${prefix}trackCustomFontName", config.trackCustomFontName)
+            putString("${prefix}trackTextStyle", config.trackTextStyle.name)
+            putInt("${prefix}trackTextColorHex", config.trackTextColorHex)
+            putFloat("${prefix}trackTextOpacity", config.trackTextOpacity)
+            putFloat("${prefix}trackShadowAlpha", config.trackShadowAlpha)
             apply()
         }
     }
@@ -200,7 +208,15 @@ object WidgetPreferences {
             trackBadgeBgOpacity = sp.getFloat("${prefix}trackBadgeBgOpacity", def.trackBadgeBgOpacity),
             trackBadgeCornerDp = sp.getFloat("${prefix}trackBadgeCornerDp", def.trackBadgeCornerDp),
             trackBadgePadHdp = sp.getFloat("${prefix}trackBadgePadHdp", def.trackBadgePadHdp),
-            trackBadgePadVdp = sp.getFloat("${prefix}trackBadgePadVdp", def.trackBadgePadVdp)
+            trackBadgePadVdp = sp.getFloat("${prefix}trackBadgePadVdp", def.trackBadgePadVdp),
+            trackFollowMainFont = sp.getBoolean("${prefix}trackFollowMainFont", def.trackFollowMainFont),
+            trackFontFamily = enumOrDefault(sp.getString("${prefix}trackFontFamily", null), def.trackFontFamily),
+            trackCustomFontPath = sp.getString("${prefix}trackCustomFontPath", def.trackCustomFontPath) ?: "",
+            trackCustomFontName = sp.getString("${prefix}trackCustomFontName", def.trackCustomFontName) ?: "",
+            trackTextStyle = enumOrDefault(sp.getString("${prefix}trackTextStyle", null), def.trackTextStyle),
+            trackTextColorHex = sp.getInt("${prefix}trackTextColorHex", def.trackTextColorHex),
+            trackTextOpacity = sp.getFloat("${prefix}trackTextOpacity", def.trackTextOpacity),
+            trackShadowAlpha = sp.getFloat("${prefix}trackShadowAlpha", def.trackShadowAlpha)
         )
     }
 

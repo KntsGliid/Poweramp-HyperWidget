@@ -125,18 +125,37 @@ fun WidgetConfigScreen(
         WidgetRenderer.render(context, sampleTrack, albumArt, config, 310, previewHeightDp)
     }
 
-    val fontPicker = rememberLauncherForActivityResult(
+    val mainFontPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null) {
-            val saved = copyFontToInternal(context, uri)
+            val saved = copyFontToInternal(context, uri, "main_")
             if (saved != null) {
                 config = config.copy(
                     fontFamily = FontFamilyOption.CUSTOM_FILE,
                     customFontPath = saved.first,
                     customFontName = saved.second
                 )
-                Toast.makeText(context, "已导入字体: ${saved.second}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "已导入主字体: ${saved.second}", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, "字体导入失败，请选择 .ttf 或 .otf 文件", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val trackFontPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val saved = copyFontToInternal(context, uri, "track_")
+            if (saved != null) {
+                config = config.copy(
+                    trackFollowMainFont = false,
+                    trackFontFamily = FontFamilyOption.CUSTOM_FILE,
+                    trackCustomFontPath = saved.first,
+                    trackCustomFontName = saved.second
+                )
+                Toast.makeText(context, "已导入音轨字体: ${saved.second}", Toast.LENGTH_SHORT).show()
             } else {
                 Toast.makeText(context, "字体导入失败，请选择 .ttf 或 .otf 文件", Toast.LENGTH_SHORT).show()
             }
@@ -148,7 +167,7 @@ fun WidgetConfigScreen(
             TopAppBar(
                 title = {
                     Text(
-                        if (appWidgetId > 0) "自定义小组件 #$appWidgetId" else "自定义小组件 v0.1.2",
+                        if (appWidgetId > 0) "自定义小组件 #$appWidgetId" else "自定义小组件 v0.1.3",
                         fontWeight = FontWeight.SemiBold
                     )
                 },
@@ -269,11 +288,15 @@ fun WidgetConfigScreen(
                     2 -> FontAndSizeTab(
                         config = config,
                         onUpdate = { config = it },
-                        onImportFont = { fontPicker.launch(arrayOf("font/ttf", "font/otf", "application/octet-stream", "*/*")) }
+                        onImportFont = { mainFontPicker.launch(arrayOf("font/ttf", "font/otf", "application/octet-stream", "*/*")) }
                     )
                     3 -> AppearanceTab(config) { config = it }
                     4 -> ControlsAndAnimTab(config) { config = it }
-                    5 -> MetadataTab(config) { config = it }
+                    5 -> MetadataTab(
+                        config = config,
+                        onUpdate = { config = it },
+                        onImportTrackFont = { trackFontPicker.launch(arrayOf("font/ttf", "font/otf", "application/octet-stream", "*/*")) }
+                    )
                 }
             }
         }
@@ -452,7 +475,7 @@ private fun FontAndSizeTab(
     onUpdate: (WidgetConfig) -> Unit,
     onImportFont: () -> Unit
 ) {
-    SectionLabel("字体风格")
+    SectionLabel("主字体风格")
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -493,7 +516,7 @@ private fun FontAndSizeTab(
         }
     }
 
-    SectionLabel("副标题与音轨字形（粗体 / 斜体）")
+    SectionLabel("副标题字形（粗体 / 斜体）")
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TextStyleOption.entries.forEach { style ->
             FilterChip(
@@ -509,9 +532,6 @@ private fun FontAndSizeTab(
     }
     SliderRow("歌手/专辑大小", config.subtitleSizeSp, 10f..20f, "${config.subtitleSizeSp.roundToInt()} sp") {
         onUpdate(config.copy(subtitleSizeSp = it))
-    }
-    SliderRow("音轨号/状态大小", config.metaSizeSp, 9f..18f, "${config.metaSizeSp.roundToInt()} sp") {
-        onUpdate(config.copy(metaSizeSp = it))
     }
     SliderRow("独立封面尺寸", config.coverSizeDp, 48f..130f, "${config.coverSizeDp.roundToInt()} dp") {
         onUpdate(config.copy(coverSizeDp = it))
@@ -541,7 +561,7 @@ private fun AppearanceTab(config: WidgetConfig, onUpdate: (WidgetConfig) -> Unit
     SliderRow("背景底色透明度", config.bgOpacity, 0f..1f, "${(config.bgOpacity * 100).roundToInt()}%") {
         onUpdate(config.copy(bgOpacity = it))
     }
-    SliderRow("文字透明度（最小 0%）", config.textOpacity, 0f..1f, "${(config.textOpacity * 100).roundToInt()}%") {
+    SliderRow("主文字透明度（最小 0%）", config.textOpacity, 0f..1f, "${(config.textOpacity * 100).roundToInt()}%") {
         onUpdate(config.copy(textOpacity = it))
     }
     SliderRow("文字阴影强度", config.shadowAlpha, 0f..1f, "${(config.shadowAlpha * 100).roundToInt()}%") {
@@ -570,22 +590,12 @@ private fun AppearanceTab(config: WidgetConfig, onUpdate: (WidgetConfig) -> Unit
         }
     }
 
-    SectionLabel("文字颜色")
+    SectionLabel("主文字颜色")
     val textSwatches = listOf(0xFFFFFF, 0x111318, 0xF5E6CA, 0xB8E1FF, 0xFFD6E0)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         textSwatches.forEach { hex ->
             ColorDot(hex = hex, selected = config.textColorHex == hex) {
                 onUpdate(config.copy(textColorHex = hex))
-            }
-        }
-    }
-
-    SectionLabel("强调色 (音轨号与状态)")
-    val accentSwatches = listOf(0xFF6D3B, 0x4CC9F0, 0x80ED99, 0xFFD166, 0xFFFFFF)
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        accentSwatches.forEach { hex ->
-            ColorDot(hex = hex, selected = config.accentColorHex == hex) {
-                onUpdate(config.copy(accentColorHex = hex))
             }
         }
     }
@@ -663,9 +673,19 @@ private fun ControlsAndAnimTab(config: WidgetConfig, onUpdate: (WidgetConfig) ->
 }
 
 @Composable
-private fun MetadataTab(config: WidgetConfig, onUpdate: (WidgetConfig) -> Unit) {
+private fun MetadataTab(
+    config: WidgetConfig,
+    onUpdate: (WidgetConfig) -> Unit,
+    onImportTrackFont: () -> Unit
+) {
     SwitchRow("显示独立专辑封面", config.showCover) { onUpdate(config.copy(showCover = it)) }
     SwitchRow("显示歌曲名称", config.showTitle) { onUpdate(config.copy(showTitle = it)) }
+    SwitchRow("显示艺术家", config.showArtist) { onUpdate(config.copy(showArtist = it)) }
+    SwitchRow("显示专辑名称", config.showAlbum) { onUpdate(config.copy(showAlbum = it)) }
+    SwitchRow("显示播放状态 (PLAYING/PAUSED)", config.showPlayState) { onUpdate(config.copy(showPlayState = it)) }
+
+    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
     SwitchRow("显示音轨号", config.showTrackNumber) { onUpdate(config.copy(showTrackNumber = it)) }
 
     if (config.showTrackNumber) {
@@ -691,6 +711,70 @@ private fun MetadataTab(config: WidgetConfig, onUpdate: (WidgetConfig) -> Unit) 
                     onClick = { onUpdate(config.copy(trackNumberPosition = pos)) },
                     label = { Text(pos.label) }
                 )
+            }
+        }
+
+        // 音轨号独立文字样式与颜色
+        SwitchRow("音轨号使用独立字体（关闭则跟随主字体）", !config.trackFollowMainFont) {
+            onUpdate(config.copy(trackFollowMainFont = !it))
+        }
+        if (!config.trackFollowMainFont) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FontFamilyOption.entries.forEach { font ->
+                    FilterChip(
+                        selected = config.trackFontFamily == font,
+                        onClick = {
+                            if (font == FontFamilyOption.CUSTOM_FILE && config.trackCustomFontPath.isBlank()) {
+                                onImportTrackFont()
+                            } else {
+                                onUpdate(config.copy(trackFontFamily = font))
+                            }
+                        },
+                        label = { Text(font.label) }
+                    )
+                }
+            }
+            OutlinedButton(onClick = onImportTrackFont) {
+                Icon(Icons.Default.FontDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    if (config.trackCustomFontName.isNotBlank()) "更换音轨字体 (${config.trackCustomFontName})"
+                    else "导入音轨专用字体 (.ttf / .otf)"
+                )
+            }
+        }
+
+        SectionLabel("音轨号字形（粗体 / 斜体）")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextStyleOption.entries.forEach { style ->
+                FilterChip(
+                    selected = config.trackTextStyle == style,
+                    onClick = { onUpdate(config.copy(trackTextStyle = style)) },
+                    label = { Text(style.label) }
+                )
+            }
+        }
+
+        SliderRow("音轨号字号", config.metaSizeSp, 8f..22f, "${config.metaSizeSp.roundToInt()} sp") {
+            onUpdate(config.copy(metaSizeSp = it))
+        }
+        SliderRow("音轨号文字透明度", config.trackTextOpacity, 0f..1f, "${(config.trackTextOpacity * 100).roundToInt()}%") {
+            onUpdate(config.copy(trackTextOpacity = it))
+        }
+        SliderRow("音轨号文字阴影", config.trackShadowAlpha, 0f..1f, "${(config.trackShadowAlpha * 100).roundToInt()}%") {
+            onUpdate(config.copy(trackShadowAlpha = it))
+        }
+
+        SectionLabel("音轨号文字颜色")
+        val trackTextSwatches = listOf(0xFF6D3B, 0xFFFFFF, 0x111318, 0xFFD166, 0x4CC9F0, 0x80ED99)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            trackTextSwatches.forEach { hex ->
+                ColorDot(hex = hex, selected = config.trackTextColorHex == hex) {
+                    onUpdate(config.copy(trackTextColorHex = hex))
+                }
             }
         }
 
@@ -722,10 +806,6 @@ private fun MetadataTab(config: WidgetConfig, onUpdate: (WidgetConfig) -> Unit) 
             }
         }
     }
-
-    SwitchRow("显示艺术家", config.showArtist) { onUpdate(config.copy(showArtist = it)) }
-    SwitchRow("显示专辑名称", config.showAlbum) { onUpdate(config.copy(showAlbum = it)) }
-    SwitchRow("显示播放状态 (PLAYING/PAUSED)", config.showPlayState) { onUpdate(config.copy(showPlayState = it)) }
 }
 
 @Composable
@@ -778,7 +858,7 @@ private fun ColorDot(hex: Int, selected: Boolean, onClick: () -> Unit) {
     )
 }
 
-private fun copyFontToInternal(context: Context, uri: Uri): Pair<String, String>? {
+private fun copyFontToInternal(context: Context, uri: Uri, prefix: String): Pair<String, String>? {
     return runCatching {
         var displayName = "custom_font.ttf"
         context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
@@ -788,7 +868,7 @@ private fun copyFontToInternal(context: Context, uri: Uri): Pair<String, String>
             }
         }
         val fontsDir = File(context.filesDir, "fonts").apply { mkdirs() }
-        val outFile = File(fontsDir, displayName)
+        val outFile = File(fontsDir, "$prefix$displayName")
         context.contentResolver.openInputStream(uri)?.use { input ->
             FileOutputStream(outFile).use { output ->
                 input.copyTo(output)
