@@ -1,7 +1,6 @@
 # Poweramp 灵动小组件 (Poweramp HyperWidget)
 
-# Vibecoding产物，感谢理解
-
+##Vibecoding产物，感谢理解
 兼容小米**澎湃OS 4 (HyperOS 4)** 的桌面音乐小组件应用，实时读取 Poweramp 正在播放的音乐元数据并在桌面卡片中展示。
 
 ## 核心功能
